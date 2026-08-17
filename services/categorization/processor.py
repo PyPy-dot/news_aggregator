@@ -185,9 +185,11 @@ class CategorizationProcessor:
                 urgency=classification.urgency,
                 channel_id=task.channel_id,
                 tags=analysis_result['post_tags'],
+                channel_title=channel_title,
             )
             return
 
+        # Недоверенный источник — уведомляем админов о срочной новости
         notifications_sent = await self._notify_urgent_news(
             post_id=post_id,
             text=classification.text,
@@ -295,6 +297,7 @@ class CategorizationProcessor:
         urgency: int,
         channel_id: int,
         tags: list[str],
+        channel_title: str = '',
     ) -> None:
         """
         Опубликовать новость после анализа (для доверенных источников).
@@ -317,12 +320,31 @@ class CategorizationProcessor:
         try:
             from services.database import get_database_service
             from services.bot.bot import get_bot_instance_async
-            from services.telegram.notification import NotificationService
+            from services.telegram.notification import NotificationService, format_urgent_news_html
             from database import RepositoryFactory
 
-            # Получаем бота и создаём NotificationService (с ожиданием готовности)
+            # Singleton подхватит бот автоматически
+            notification_service = NotificationService()
+
+            # Бот для публикации в каналы + username для ссылок
             bot = await get_bot_instance_async(wait=True, timeout=10.0)
-            notification_service = NotificationService(bot=bot) if bot else None
+            bot_username = ''
+            publisher_channel_link = ''
+            if bot:
+                try:
+                    me = await bot.get_me()
+                    bot_username = me.username or ''
+                except Exception:
+                    pass
+
+            # Форматируем текст в едином формате срочной новости
+            formatted_text = format_urgent_news_html(
+                text=text,
+                urgency=urgency,
+                category=category,
+                bot_username=bot_username,
+                publisher_channel_link=publisher_channel_link,
+            )
 
             db_service = get_database_service()
             async with db_service.session_context() as session:
@@ -338,6 +360,8 @@ class CategorizationProcessor:
                         tags=tags,
                         news_id=post_id,
                         urgency=urgency,
+                        bot_username=bot_username,
+                        publisher_channel_link=publisher_channel_link,
                     )
 
                 # 2. Публикация в каналы с той же категорией
@@ -353,7 +377,7 @@ class CategorizationProcessor:
                             await self._publish_to_telegram_channel(
                                 bot=bot,
                                 channel_id=publisher.channel_id,
-                                text=text,
+                                text=formatted_text,
                             )
                             published_to_channels += 1
                             channel_names.append(publisher.title)
@@ -555,17 +579,24 @@ class CategorizationProcessor:
         Returns:
             True если уведомления отправлены, False иначе
         """
-        if self.notification_service:
-            result = await self.notification_service.notify_urgent_news(
-                post_id=post_id,
-                text=text,
-                category=category,
-                urgency=urgency,
-                channel_title=channel_title,
-            )
-            if result:
-                logger.info(f"📬 Уведомление о срочной новости отправлено")
-            return result
+        # Получаем NotificationService — singleton сам подхватит бот
+        notification_service = self.notification_service
 
-        logger.warning("⚠️ NotificationService не инициализирован")
-        return False
+        if notification_service is None:
+            try:
+                from services.telegram.notification import NotificationService
+                notification_service = NotificationService()
+            except Exception as e:
+                logger.warning(f"⚠️ Не удалось получить NotificationService: {e}")
+                return False
+
+        result = await notification_service.notify_urgent_news(
+            post_id=post_id,
+            text=text,
+            category=category,
+            urgency=urgency,
+            channel_title=channel_title,
+        )
+        if result:
+            logger.info(f"📬 Уведомление о срочной новости ID={post_id} отправлено админам")
+        return result

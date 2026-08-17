@@ -35,8 +35,34 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
 
         logger.info(f"✅ ДОВЕРЕННЫЙ ИСТОЧНИК! Публикация без модерации (пост ID={post_id})")
 
-        # Получаем пост для отправки подписчикам
+        # Получаем пост для форматирования и отправки подписчикам
         post = await self.posts_repo.get(post_id)
+        channel_title = ''
+        if post and post.channel:
+            channel_title = post.channel.name or post.channel.username or ''
+
+        # Подтягиваем данные для ссылок в подвале сообщения
+        from services.bot.bot import get_bot_instance_async
+
+        bot_instance = await get_bot_instance_async(wait=True, timeout=10.0)
+        bot_username = ''
+        publisher_channel_link = ''
+        if bot_instance:
+            try:
+                me = await bot_instance.get_me()
+                bot_username = me.username or ''
+            except Exception:
+                pass
+
+        # Форматируем текст в едином формате срочной новости
+        from services.telegram.notification import format_urgent_news_html
+        formatted_text = format_urgent_news_html(
+            text=text,
+            urgency=post.urgency if post else 4,
+            category=category,
+            bot_username=bot_username,
+            publisher_channel_link=publisher_channel_link,
+        )
 
         # Получаем активные каналы публикации с matching категорией
         publishers = await self.publishers_repo.get_all(active_only=True)
@@ -48,41 +74,36 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
 
         published_count = 0
 
-        if matching_publishers:
+        if matching_publishers and bot_instance:
             # Публикуем в каналы через PublisherService
-            from services.bot.bot import get_bot_instance_async
             from services.bot.handlers.publisher import PublisherService
 
-            bot = await get_bot_instance_async(wait=True, timeout=10.0)
-            if bot:
-                publisher_service = PublisherService(bot)
+            publisher_service = PublisherService(bot_instance)
+            for pub in matching_publishers:
+                try:
+                    published = await publisher_service.publish_to_channel(
+                        channel_id=pub.channel_id,
+                        text=formatted_text
+                    )
 
-                for pub in matching_publishers:
-                    try:
-                        published = await publisher_service.publish_to_channel(
-                            channel_id=pub.channel_id,
-                            text=text
+                    if published:
+                        logger.info(f"  ✅ Опубликовано в канал '{pub.title}' (ID={pub.id})")
+                        published_count += 1
+                        await self.posts_repo.mark_direct_publish(
+                            post_id=post_id,
+                            publisher_channel_id=pub.id
                         )
-
-                        if published:
-                            logger.info(f"  ✅ Опубликовано в канал '{pub.title}' (ID={pub.id})")
-                            published_count += 1
-                            # Помечаем пост как опубликованный в этот канал
-                            await self.posts_repo.mark_direct_publish(
-                                post_id=post_id,
-                                publisher_channel_id=pub.id
-                            )
-                        else:
-                            logger.error(
-                                f"  ❌ Не удалось опубликовать в канал '{pub.title}' (ID={pub.id})"
-                            )
-
-                    except Exception as e:
+                    else:
                         logger.error(
-                            f"  ❌ Ошибка публикации в канал '{pub.title}' (ID={pub.id}): {e}"
+                            f"  ❌ Не удалось опубликовать в канал '{pub.title}' (ID={pub.id})"
                         )
-            else:
-                logger.warning("⚠️ Бот не инициализирован, публикация в каналы невозможна")
+
+                except Exception as e:
+                    logger.error(
+                        f"  ❌ Ошибка публикации в канал '{pub.title}' (ID={pub.id}): {e}"
+                    )
+        elif matching_publishers:
+            logger.warning("⚠️ Бот не инициализирован, публикация в каналы невозможна")
         else:
             logger.info(
                 f"⚠️ Нет каналов с категорией '{category}'. "
@@ -96,7 +117,9 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
                 category=category,
                 tags=[],
                 news_id=post_id,
-                urgency=post.urgency if post else 4,  # Доверенные источники обычно срочные
+                urgency=post.urgency if post else 4,
+                bot_username=bot_username,
+                publisher_channel_link=publisher_channel_link,
             )
 
         logger.info(
@@ -111,22 +134,24 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
         tags: list,
         news_id: int,
         urgency: int = 4,
+        channel_title: str = '',
+        bot_username: str = '',
+        publisher_channel_link: str = '',
     ):
         """
         Отправить новость подписчикам.
 
         Args:
             urgency: Срочность (1-5, >=4 — срочная новость)
+            channel_title: Название источника
+            bot_username: Username бота для ссылки
+            publisher_channel_link: Ссылка на канал публикации
         """
         try:
             from services.telegram.notification import NotificationService
-            from services.bot.bot import get_bot_instance_async
 
-            # Получаем бота из глобальной ссылки
-            bot = await get_bot_instance_async(wait=True, timeout=10.0)
-
-            # Создаём NotificationService с ботом
-            notification_service = NotificationService(bot=bot)
+            # Singleton подхватит бот автоматически
+            notification_service = NotificationService()
 
             sent_count = await notification_service.notify_subscribers(
                 news_text=text,
@@ -134,6 +159,8 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
                 tags=tags,
                 news_id=news_id,
                 urgency=urgency,
+                bot_username=bot_username,
+                publisher_channel_link=publisher_channel_link,
             )
 
             if sent_count > 0:
