@@ -726,24 +726,41 @@ async def dashboard_agent_stats(user: Optional[dict] = Depends(get_optional_user
                     agents[name] = {"name": name, "success": 0, "failed": 0, "retried": 0}
                 agents[name][status] = int(float(val))
 
-            # agent_task_duration_seconds_sum/count
+            # agent_task_duration_seconds_sum/count (task wall-clock)
             m = re.match(r'agent_task_duration_seconds_sum{agent_name="([^"]+)",method_name="[^"]+"} ([\d.]+)', line)
             if m:
                 name, val = m.groups()
                 if name not in agents:
                     agents[name] = {"name": name, "success": 0, "failed": 0, "retried": 0}
-                agents[name]._sum = float(val)
+                agents[name]['_sum'] = float(val)
 
             m = re.match(r'agent_task_duration_seconds_count{agent_name="([^"]+)",method_name="[^"]+"} ([\d.]+)', line)
             if m:
                 name, val = m.groups()
                 if name in agents:
-                    agents[name]._count = int(float(val))
+                    agents[name]['_count'] = int(float(val))
+
+            # llm_request_duration_seconds_sum/count (actual LLM call time)
+            m = re.match(r'llm_request_duration_seconds_sum{agent="([^"]+)",model="([^"]+)"} ([\d.]+)', line)
+            if m:
+                name, model, val = m.groups()
+                if name not in agents:
+                    agents[name] = {"name": name, "success": 0, "failed": 0, "retried": 0}
+                agents[name]['_llm_sum'] = float(val)
+                agents[name]['model'] = model
+
+            m = re.match(r'llm_request_duration_seconds_count{agent="([^"]+)",model="([^"]+)"} ([\d.]+)', line)
+            if m:
+                name, model, val = m.groups()
+                if name in agents:
+                    agents[name]['_llm_count'] = int(float(val))
 
         result = []
         for a in agents.values():
-            s = getattr(a, '_sum', 0)
-            c = getattr(a, '_count', 0)
+            s = a.get('_sum', 0)
+            c = a.get('_count', 0)
+            ls = a.get('_llm_sum', 0)
+            lc = a.get('_llm_count', 0)
             result.append({
                 "name": a["name"],
                 "total": a["success"] + a["failed"] + a["retried"],
@@ -751,6 +768,8 @@ async def dashboard_agent_stats(user: Optional[dict] = Depends(get_optional_user
                 "failed": a["failed"],
                 "retried": a["retried"],
                 "avg_duration_ms": round(s / c * 1000, 1) if c > 0 else 0,
+                "avg_llm_latency_ms": round(ls / lc * 1000, 1) if lc > 0 else 0,
+                "llm_calls": lc,
             })
 
         return JSONResponse(content={"success": True, "agents": result})
@@ -994,6 +1013,145 @@ async def dashboard_time_series(
 
 
 # =============================================================================
+# API — User Activity
+# =============================================================================
+
+@router.get("/api/user-activity")
+async def dashboard_user_activity(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    user: Optional[dict] = Depends(get_optional_user),
+):
+    """
+    User activity: registrations trend, subscriptions, roles, churn risk, tags.
+    """
+    from database.models import User
+
+    db = get_database_service()
+    now = datetime.now()
+
+    start = now - timedelta(days=30)
+    end = now
+    if start_date:
+        try:
+            start = datetime.fromisoformat(start_date)
+        except ValueError:
+            pass
+    if end_date:
+        try:
+            end = datetime.fromisoformat(end_date)
+            if end.tzinfo is None and end.time() == datetime.min.time():
+                end = end.replace(hour=23, minute=59, second=59)
+        except ValueError:
+            pass
+
+    try:
+        async with db.session_context() as session:
+            # Total users
+            r = await session.execute(select(func.count()).select_from(User))
+            total = r.scalar() or 0
+
+            # Active subscriptions
+            r = await session.execute(
+                select(func.count()).select_from(User).where(User.has_subscription == True)
+            )
+            active_subs = r.scalar() or 0
+
+            # Expired subscriptions
+            r = await session.execute(
+                select(func.count()).select_from(User).where(
+                    User.has_subscription == False,
+                    User.subscription_ends_at.isnot(None),
+                    User.subscription_ends_at < now,
+                )
+            )
+            expired_subs = r.scalar() or 0
+
+            # Ending soon (within 7 days)
+            soon = now + timedelta(days=7)
+            r = await session.execute(
+                select(func.count()).select_from(User).where(
+                    User.has_subscription == True,
+                    User.subscription_ends_at.isnot(None),
+                    User.subscription_ends_at <= soon,
+                )
+            )
+            ending_soon = r.scalar() or 0
+
+            # Roles
+            r = await session.execute(
+                select(User.role, func.count(User.id)).group_by(User.role)
+            )
+            roles = {row[0]: row[1] for row in r.all()}
+
+            # Registrations by day
+            try:
+                r = await session.execute(
+                    select(
+                        func.strftime('%m.%d', User.created_at).label('day'),
+                        func.count(User.id)
+                    )
+                    .where(User.created_at >= start, User.created_at <= end)
+                    .group_by(func.strftime('%m.%d', User.created_at))
+                    .order_by(text('1'))
+                )
+                reg_by_day = {row[0]: row[1] for row in r.all()}
+            except Exception:
+                r = await session.execute(
+                    select(
+                        func.to_char(User.created_at, 'MM.DD').label('day'),
+                        func.count(User.id)
+                    )
+                    .where(User.created_at >= start, User.created_at <= end)
+                    .group_by(func.to_char(User.created_at, 'MM.DD'))
+                    .order_by(text('1'))
+                )
+                reg_by_day = {row[0]: row[1] for row in r.all()}
+
+            # Preferred tags (top 8)
+            tag_counts = {}
+            r = await session.execute(
+                select(User.preferred_tags).where(
+                    User.preferred_tags.isnot(None),
+                    User.preferred_tags != '[]',
+                    User.preferred_tags != '',
+                )
+            )
+            for row in r.all():
+                tags_str = row[0]
+                if tags_str:
+                    try:
+                        tags_list = json.loads(tags_str)
+                        if isinstance(tags_list, list):
+                            for t in tags_list:
+                                tag_counts[t] = tag_counts.get(t, 0) + 1
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+
+            top_tags = sorted(tag_counts.items(), key=lambda x: x[1], reverse=True)[:8]
+
+        days = [(start + timedelta(days=i)).strftime('%m.%d') for i in range((end - start).days + 1)]
+        reg_series = [reg_by_day.get(d, 0) for d in days]
+
+        return JSONResponse(content={
+            "success": True,
+            "total": total,
+            "active_subs": active_subs,
+            "expired_subs": expired_subs,
+            "ending_soon": ending_soon,
+            "roles": roles,
+            "registrations": {"labels": days, "data": reg_series},
+            "top_tags": [{"tag": t, "count": c} for t, c in top_tags],
+            "start": start.strftime("%Y-%m-%d"),
+            "end": end.strftime("%Y-%m-%d"),
+        })
+    except Exception as e:
+        logger.error(f"User activity error: {e}")
+        return JSONResponse(content={"success": True, "total": 0, "active_subs": 0,
+            "registrations": {"labels": [], "data": []}, "top_tags": [], "roles": {}})
+
+
+# =============================================================================
 # API — Performance metrics (перенесено из performance.py)
 # =============================================================================
 
@@ -1104,6 +1262,7 @@ async def perf_llm_stats(user: Optional[dict] = Depends(get_optional_user)):
             for name, stats in all_stats.items():
                 providers_list.append({"name": name, "healthy": stats.is_healthy,
                     "latency_ms": round(getattr(stats, 'last_latency_ms', 0), 1),
+                    "avg_latency_ms": round(getattr(stats, 'avg_latency_ms', 0), 1),
                     "fallback_count": stats.fallback_count,
                     "model": getattr(stats, 'model', '')})
             result["primary"] = providers_list[0] if providers_list else {}
@@ -1113,7 +1272,8 @@ async def perf_llm_stats(user: Optional[dict] = Depends(get_optional_user)):
             result["primary"] = {"name": type(provider).__name__,
                 "model": getattr(stats, 'model', getattr(provider, 'default_model', '')),
                 "healthy": stats.is_healthy,
-                "latency_ms": round(getattr(stats, 'last_latency_ms', 0), 1)}
+                "latency_ms": round(getattr(stats, 'last_latency_ms', 0), 1),
+                "avg_latency_ms": round(getattr(stats, 'avg_latency_ms', 0), 1)}
             result["fallback"] = {"providers": []}
     except Exception as e:
         result["error"] = str(e)
@@ -1199,3 +1359,75 @@ async def perf_system_info(user: Optional[dict] = Depends(get_optional_user)):
     return JSONResponse(content={"success": True, "python_version": sys.version,
         "platform": platform.platform(), "app_version": get_version(),
         "uptime_sec": round(time.time() - start, 0), "memory_rss_mb": rss_mb, "cwd": os.getcwd()})
+
+
+@router.get("/api/performance/recent-errors")
+async def perf_recent_errors(user: Optional[dict] = Depends(get_optional_user)):
+    """
+    Последние ошибки из health-check и Prometheus.
+
+    Returns:
+        errors: [{source, component, message, severity}]
+    """
+    import re
+    errors = []
+
+    # 1. Health-check — не-healthy компоненты
+    try:
+        from services.monitoring.health_check import check_system_health
+        health = await check_system_health(timeout=5.0)
+        for comp in health.components:
+            if comp.status.value in ('unhealthy', 'degraded'):
+                errors.append({
+                    "source": "health",
+                    "component": comp.name,
+                    "message": comp.message,
+                    "severity": "critical" if comp.severity.value == "critical" else "warning",
+                })
+    except Exception:
+        pass
+
+    # 2. Prometheus — agent задачи с ошибками
+    try:
+        from services.monitoring.metrics import get_metrics
+        metrics_text = get_metrics().decode('utf-8')
+
+        agent_fails = {}
+        for line in metrics_text.split('\n'):
+            m = re.match(r'agent_tasks_total{agent_name="([^"]+)",status="(failed|retried)"} ([\d.]+)', line)
+            if m:
+                name, status, val = m.groups()
+                key = name
+                if key not in agent_fails:
+                    agent_fails[key] = {"failed": 0, "retried": 0}
+                agent_fails[key][status] = int(float(val))
+
+        for name, counts in agent_fails.items():
+            total = counts["failed"] + counts["retried"]
+            if total > 0:
+                errors.append({
+                    "source": "agents",
+                    "component": name,
+                    "message": f"{counts['failed']} failed, {counts['retried']} retried tasks",
+                    "severity": "critical" if counts["failed"] > 0 else "warning",
+                })
+    except Exception:
+        pass
+
+    # 3. Circuit breaker — open
+    try:
+        from services.core.circuit_breaker import get_circuit_breaker_manager
+        open_names = get_circuit_breaker_manager().get_open_breakers()
+        for name in open_names:
+            errors.append({
+                "source": "circuit_breaker",
+                "component": name,
+                "message": f"Circuit breaker '{name}' is OPEN",
+                "severity": "warning",
+            })
+    except Exception:
+        pass
+
+    # Return only last 10, critical first
+    errors.sort(key=lambda e: (0 if e["severity"] == "critical" else 1, e["component"]))
+    return JSONResponse(content={"success": True, "errors": errors[:10]})
