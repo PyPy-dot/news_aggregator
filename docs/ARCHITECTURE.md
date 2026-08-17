@@ -1,8 +1,8 @@
 # 🏗️ Архитектура News Aggregator
 
-**Версия:** 4.2.0
-**Дата обновления:** 2026-08-17
-**Статус:** ✅ Актуализирована — мульти-источниковая категоризация (Telegram + RSS + Web)
+**Версия:** 4.3.0
+**Дата обновления:** 2026-08-18
+**Статус:** ✅ Актуализирована — Unified Dashboard, analytics, performance monitoring, NotificationService fix
 
 ---
 
@@ -14,14 +14,15 @@
 
 | Метрика | Значение |
 |---------|----------|
-| Строк кода (services) | ~34 500 |
-| Строк кода (database) | ~5 100 |
-| Модулей | 16 |
-| API endpoint'ов | 52 |
-| Репозиториев | 11 |
-| Моделей БД | 11 |
-| Файлов тестов | 63 |
+| Строк кода (services) | ~40 800 |
+| Строк кода (database) | ~5 800 |
+| Модулей | 18 |
+| API endpoint'ов | 147 |
+| Репозиториев | 13 |
+| Моделей БД | 12 |
+| Файлов тестов | 64 |
 | Строк тестов | ~11 600 |
+| Страниц веб-админки | 10 (главная, дашборд, консоль, настройки, новости, каналы, пользователи, задачи, RSS, web) |
 
 ### Архитектурные принципы
 
@@ -402,22 +403,23 @@ services/vector_search/
 ```
 services/web_admin/
 ├── api/
-│   ├── app.py          # FastAPI приложение (роуты + middleware)
+│   ├── app.py          # FastAPI приложение (10 endpoint'ов)
 │   └── auth.py         # JWT утилиты (Telegram авторизация)
-├── routes/
-│   ├── auth.py         # Вход/выход
-│   ├── channels.py     # Каналы
-│   ├── console.py      # Консоль управления (11 endpoint'ов)
-│   ├── dashboard.py    # Дашборд
+├── routes/             # 13 роутеров
+│   ├── auth.py         # Вход/выход (4 endpoint'а)
+│   ├── channels.py     # Каналы (13 endpoint'ов)
+│   ├── console.py      # Консоль управления (13 endpoint'ов)
+│   ├── dashboard.py    # Дашборд (25 endpoint'ов)
 │   ├── listener_auth.py # Авторизация Listener (6 endpoint'ов)
 │   ├── listener_auth_ws.py # WebSocket для авторизации
-│   ├── news.py         # Новости
-│   ├── rss.py          # RSS
-│   ├── settings.py     # Настройки (.env)
-│   ├── tasks.py        # Задачи (12 endpoint'ов)
-│   ├── users.py        # Пользователи
-│   └── web.py          # Web источники
-├── health_router.py    # Health check API
+│   ├── news.py         # Новости (13 endpoint'ов)
+│   ├── rss.py          # RSS (1 endpoint)
+│   ├── settings.py     # Настройки (.env, 4 endpoint'а)
+│   ├── tasks.py        # Задачи (15 endpoint'ов)
+│   ├── users.py        # Пользователи (8 endpoint'ов)
+│   └── web.py          # Web источники (6 endpoint'ов)
+├── health_router.py    # Health check API (6 endpoint'ов)
+├── auth_dependency.py  # Единая JWT-зависимость для роутов
 ├── session_manager.py  # Сессии + JWT (SQLite)
 ├── service.py          # WebAdminService (uvicorn)
 ├── config.py           # Конфигурация + load_dotenv
@@ -425,6 +427,7 @@ services/web_admin/
 └── templates/
     ├── base.html       # Единый layout (header, sidebar, footer, modals)
     ├── index.html      # Главная панель (extends base)
+    ├── dashboard.html  # Дашборд с вкладками: Overview / Analytics / Performance
     ├── console.html    # Консоль управления (extends base)
     ├── settings.html   # Настройки (extends base)
     ├── login.html      # Страница входа
@@ -432,8 +435,6 @@ services/web_admin/
     ├── channels.html   # Каналы
     ├── users.html      # Пользователи
     ├── tasks.html      # Задачи
-    ├── rss.html        # RSS
-    ├── web.html        # Web источники
     └── components/
         ├── sidebar.html             # Навигационная панель
         ├── footer.html              # Футер с глобальным статусом
@@ -496,6 +497,8 @@ services/database/
 | TaskRepository | `tasks.py` |
 | RSSSourceRepository | `rss_sources.py` |
 | RSSNewsRepository | `rss_news.py` |
+| WebSourceRepository | `web_sources.py` |
+| WebNewsRepository | `web_news.py` |
 
 ---
 
@@ -608,32 +611,27 @@ pytest tests/test_auth/ -v            # 2FA
 
 ---
 
-## 🔄 Изменения в версии 4.0.0 (2026-08-16)
+## 🔄 Изменения в версии 4.3.0 (2026-08-18)
 
-### ServiceManager — управление сервисами
-- Сервисы запускаются **лениво** через веб-консоль
-- Graceful shutdown с очисткой ресурсов
-- Проверка жизненности (`is_alive`), uptime, last_error
+### Unified Dashboard — три вкладки
 
-### Health Check — проверка здоровья
-- 8 компонентов: database, telegram_bot, ollama, llm_fallback, vector_search, circuit_breakers, scheduler, categorization_queue
-- API: `/health`, `/health/full`, `/health/{component}`
-- Автоматическое обновление каждые 10 секунд
+- **Overview** — статистика, статус сервисов, последние новости
+- **Analytics** — графики активности, тренды, воронка модерации, распределение по срочности
+- **Performance** — circuit breakers, очереди, векторный поиск, LLM, DB, Prometheus, system info
 
-### Web Admin v2
-- 52 API endpoint'а
-- 7+ страниц (главная, консоль, настройки, новости, каналы, пользователи, задачи, RSS, web)
-- Панель уведомлений о сбоях
-- Глобальный статус в футере на всех страницах
-- Консоль: SQL, Python, логи, управление сервисами
+### 25 новых API-эндпоинтов дашборда
 
-### Логирование
-- Централизованная настройка (`logging_config.py`)
-- Корреляция ID для отслеживания запросов
-- Подавление шума: httpx, SQLAlchemy, aiohttp
+Аналитика: moderation-funnel, activity-hourly, categories, tasks-by-status, urgency-distribution, top-channels, trend-7d, sources-overview, sources-30d, processing-stats, agent-stats, posts-by-category-urgency, time-series, user-activity
+
+Мониторинг: performance/circuit-breakers, performance/queues, performance/vector-search, performance/service-uptime, performance/llm-stats, performance/db-metrics, performance/prometheus, performance/system-info, performance/recent-errors
+
+### Bugfix — NotificationService
+
+- `aiohttp.ClientTimeout` убран из `except`-блоков (это класс конфигурации, не исключение)
+- Уведомления подписчикам больше не падают с `TypeError`
 
 ---
 
 **Автор:** AI-агент Стефания
-**Дата актуализации:** 2026-08-16
-**Версия:** 4.0.0
+**Дата актуализации:** 2026-08-18
+**Версия:** 4.3.0

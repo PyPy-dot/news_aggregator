@@ -4,6 +4,69 @@
 
 ---
 
+## 2026-08-18 — v4.3.0 — Дашборд с аналитикой и мониторингом, NotificationService fix
+
+### Unified Dashboard с вкладками (Overview / Analytics / Performance)
+
+Единая страница дашборда (`dashboard.html`) с тремя вкладками вместо простой статистики:
+
+- **Overview** — статистика, статус сервисов, последние новости, быстрые действия
+- **Analytics** — графики активности, тренды, категории, воронка модерации, распределение по срочности, топ-каналы, источники, user-activity
+- **Performance** — circuit breakers, очереди, векторный поиск, uptime сервисов, LLM-метрики, DB-метрики, Prometheus, system info, recent errors
+
+### Новые API-эндпоинты дашборда (25 endpoint'ов)
+
+| Endpoint | Описание |
+|----------|----------|
+| `GET /api/moderation-funnel` | Воронка модерации (new → in_review → approved → rejected) |
+| `GET /api/activity-hourly` | Почасовая активность по категориям |
+| `GET /api/categories` | Статистика по категориям |
+| `GET /api/tasks-by-status` | Задачи по статусам |
+| `GET /api/urgency-distribution` | Распределение по срочности |
+| `GET /api/top-channels` | Топ-каналы по активности |
+| `GET /api/trend-7d` | Тренд за 7 дней |
+| `GET /api/sources-overview` | Обзор источников (Telegram / RSS / Web) |
+| `GET /api/sources-30d` | Источники за 30 дней |
+| `GET /api/processing-stats` | Статистика обработки |
+| `GET /api/agent-stats` | Метрики AI-агентов |
+| `GET /api/posts-by-category-urgency` | Посты по категории × срочности |
+| `GET /api/time-series` | Таймсерии с выбором периода |
+| `GET /api/user-activity` | Активность пользователей |
+| `GET /api/performance/circuit-breakers` | Состояние circuit breaker'ов |
+| `GET /api/performance/queues` | Статус очередей |
+| `GET /api/performance/vector-search` | Метрики векторного поиска |
+| `GET /api/performance/service-uptime` | Uptime сервисов |
+| `GET /api/performance/llm-stats` | LLM-статистика |
+| `GET /api/performance/db-metrics` | DB-метрики |
+| `GET /api/performance/prometheus` | Prometheus-метрики |
+| `GET /api/performance/system-info` | Информация о системе |
+| `GET /api/performance/recent-errors` | Последние ошибки |
+| `GET /api/performance/system-info` | System info |
+
+### Bugfix — NotificationService: ClientTimeout в except
+
+`aiohttp.ClientTimeout` — это класс конфигурации таймаута (наследник `object`),
+а не исключение. Его присутствие в `except` блоке вызывало `TypeError: catching
+classes that do not inherit from BaseException is not allowed` при отправке
+уведомлений подписчикам.
+
+- Убран `ClientTimeout` из импорта и двух `except`-блоков в `_send_to_subscriber()`
+- Таймауты корректно ловятся через `except TimeoutError`
+
+### Изменённые файлы (7)
+
+| Файл | Изменения |
+|------|-----------|
+| `services/web_admin/routes/dashboard.py` | +1433 строки (25 endpoint'ов) |
+| `services/web_admin/templates/dashboard.html` | +новый шаблон с 3 вкладками |
+| `services/web_admin/routes/console.py` | реставрация performance метрик |
+| `services/telegram/notification.py` | fix ClientTimeout |
+| `services/monitoring/metrics.py` | новые метрики |
+| `config/settings.py` | настройки |
+| `README.md` | обновление статистики |
+
+---
+
 ## 2026-08-17 — v4.2.0 — Унифицированный мульти-источниковый пайплайн
 
 ### Мульти-источниковая категоризация (Telegram + RSS + Web)

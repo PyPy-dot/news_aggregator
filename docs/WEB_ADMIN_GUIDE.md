@@ -1,7 +1,7 @@
 # Web Admin — Руководство
 
-**Версия:** 2.1
-**Дата обновления:** 2026-08-17
+**Версия:** 3.0
+**Дата обновления:** 2026-08-18
 
 ---
 
@@ -27,22 +27,23 @@
 ```
 services/web_admin/
 ├── api/
-│   ├── app.py              # FastAPI приложение (58 endpoint'ов)
+│   ├── app.py              # FastAPI приложение (10 endpoint'ов)
 │   └── auth.py             # JWT утилиты для Telegram авторизации
 ├── routes/                 # 13 роутеров
-│   ├── auth.py             # Вход/выход
-│   ├── channels.py         # Каналы-источники
-│   ├── console.py          # Консоль управления (11 endpoint'ов)
-│   ├── dashboard.py        # Дашборд
-│   ├── listener_auth.py    # Авторизация ListenerBot (6 endpoint'ов)
+│   ├── auth.py             # Вход/выход (4)
+│   ├── channels.py         # Каналы-источники (13)
+│   ├── console.py          # Консоль управления (13)
+│   ├── dashboard.py        # Дашборд (25)
+│   ├── listener_auth.py    # Авторизация ListenerBot (6)
 │   ├── listener_auth_ws.py # WebSocket для авторизации
-│   ├── news.py             # Новости
-│   ├── rss.py              # RSS источники
-│   ├── settings.py         # Настройки .env
-│   ├── tasks.py            # Задачи (12 endpoint'ов)
-│   ├── users.py            # Пользователи
-│   └── web.py              # Web источники
-├── health_router.py        # Health check API (7 endpoint'ов)
+│   ├── news.py             # Новости (13)
+│   ├── rss.py              # RSS источники (1)
+│   ├── settings.py         # Настройки .env (4)
+│   ├── tasks.py            # Задачи (15)
+│   ├── users.py            # Пользователи (8)
+│   └── web.py              # Web источники (6)
+├── auth_dependency.py      # Единая JWT-зависимость для роутов
+├── health_router.py        # Health check API (6 endpoint'ов)
 ├── session_manager.py      # Сессии + JWT (SQLite, 400 строк)
 ├── service.py              # WebAdminService (обёртка uvicorn)
 ├── config.py               # Конфигурация + load_dotenv
@@ -50,6 +51,7 @@ services/web_admin/
 └── templates/              # Jinja2 шаблоны
     ├── base.html           # Единый layout (header, sidebar, footer, modals)
     ├── index.html          # Главная панель (extends base)
+    ├── dashboard.html      # Дашборд с вкладками: Overview / Analytics / Performance
     ├── console.html        # Консоль управления (extends base)
     ├── settings.html       # Настройки (extends base)
     ├── login.html          # Страница входа
@@ -57,8 +59,6 @@ services/web_admin/
     ├── channels.html       # Каналы
     ├── users.html          # Пользователи
     ├── tasks.html          # Задачи
-    ├── rss.html            # RSS
-    ├── web.html            # Web источники
     └── components/
         ├── sidebar.html            # Навигация
         ├── footer.html             # Футер с глобальным статусом
@@ -72,8 +72,9 @@ services/web_admin/
 
 ### Главная (`/`)
 
-Дашборд с обзором системы:
+Дашборд — единая страница с тремя вкладками:
 
+**Вкладка Overview:**
 - **Статистика** — карточки: новости, каналы, пользователи, задачи (автообновление каждые 30 сек)
 - **Статус сервисов** — 6 компонентов с единым форматом статусов:
   - Admin Bot, Listener Bot, Scheduler — через ServiceManager (с uptime)
@@ -81,6 +82,31 @@ services/web_admin/
 - **Быстрые действия** — создать новость, добавить канал, открыть консоль
 - **Последние новости** — список последних 5 новостей
 - **Глобальный статус** — индикатор в футере (зелёный/жёлтый/серый/красный)
+
+**Вкладка Analytics:**
+- **Воронка модерации** — new → in_review → approved → rejected
+- **Почасовая активность** — по категориям и часам суток
+- **Топ-каналы** — по активности
+- **Тренд за 7 дней** — динамика новостей, постов, событий
+- **Обзор источников** — Telegram / RSS / Web
+- **Источники за 30 дней** — исторические данные
+- **Распределение по срочности** — urgency 1-5
+- **Статистика по категориям**
+- **Задачи по статусам**
+- **Посты по категории × срочности**
+- **User-activity** — активность пользователей
+- **Time-series** — таймсерии с выбором периода
+
+**Вкладка Performance:**
+- **Circuit Breakers** — состояние всех breaker'ов
+- **Очереди** — статус CategorizationQueue
+- **Векторный поиск** — метрики ChromaDB
+- **Service Uptime** — время работы сервисов
+- **LLM Stats** — статистика AI-агентов
+- **DB Metrics** — метрики базы данных
+- **Prometheus** — сырые метрики Prometheus
+- **System Info** — информация о системе
+- **Recent Errors** — последние ошибки
 
 ### Консоль (`/console`)
 
@@ -187,11 +213,13 @@ API endpoint'ы:
 | Метод | Path | Описание |
 |-------|------|----------|
 | GET | `/tasks` | Список задач |
+| GET | `/tasks/calendar` | Календарь задач |
 | GET | `/tasks/stats` | Статистика задач |
 | POST | `/tasks/create` | Создание задачи |
 | POST | `/tasks/create-direct` | Прямая генерация |
 | POST | `/tasks/create-periodic` | Периодическая задача |
 | GET | `/tasks/{task_id}` | Задача по ID |
+| PUT | `/tasks/{task_id}` | Обновление задачи |
 | POST | `/tasks/{task_id}/cancel` | Отмена задачи |
 | POST | `/tasks/{task_id}/reschedule` | Перепланирование |
 | DELETE | `/tasks/{task_id}` | Удаление задачи |
@@ -199,6 +227,39 @@ API endpoint'ы:
 | GET | `/tasks/meta/task-types` | Метаданные типов задач |
 | POST | `/tasks/quick/daily-morning` | Быстрая утренняя задача |
 | POST | `/tasks/quick/daily-evening` | Быстрая вечерняя задача |
+
+### Дашборд — аналитика (routes/dashboard.py)
+
+| Метод | Path | Описание |
+|-------|------|----------|
+| GET | `/api/moderation-funnel` | Воронка модерации |
+| GET | `/api/activity-hourly` | Почасовая активность |
+| GET | `/api/categories` | Статистика по категориям |
+| GET | `/api/tasks-by-status` | Задачи по статусам |
+| GET | `/api/urgency-distribution` | Распределение по срочности |
+| GET | `/api/top-channels` | Топ-каналы |
+| GET | `/api/trend-7d` | Тренд за 7 дней |
+| GET | `/api/sources-overview` | Обзор источников |
+| GET | `/api/sources-30d` | Источники за 30 дней |
+| GET | `/api/processing-stats` | Статистика обработки |
+| GET | `/api/agent-stats` | Метрики AI-агентов |
+| GET | `/api/posts-by-category-urgency` | Посты по категории × срочности |
+| GET | `/api/time-series` | Таймсерии с периодом |
+| GET | `/api/user-activity` | Активность пользователей |
+
+### Дашборд — мониторинг (routes/dashboard.py)
+
+| Метод | Path | Описание |
+|-------|------|----------|
+| GET | `/api/performance/circuit-breakers` | Circuit breakers |
+| GET | `/api/performance/queues` | Статус очередей |
+| GET | `/api/performance/vector-search` | Метрики векторного поиска |
+| GET | `/api/performance/service-uptime` | Uptime сервисов |
+| GET | `/api/performance/llm-stats` | LLM-статистика |
+| GET | `/api/performance/db-metrics` | DB-метрики |
+| GET | `/api/performance/prometheus` | Prometheus-метрики |
+| GET | `/api/performance/system-info` | Информация о системе |
+| GET | `/api/performance/recent-errors` | Последние ошибки |
 
 ### Настройки (routes/settings.py)
 
@@ -375,4 +436,4 @@ WEB_ADMIN_SESSION_EXPIRE_HOURS=3
 ---
 
 **Автор:** AI-агент Стефания
-**Дата актуализации:** 2026-08-16
+**Дата актуализации:** 2026-08-18

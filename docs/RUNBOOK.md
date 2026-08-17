@@ -1,7 +1,7 @@
 # 🚀 Runbook: Запуск и обслуживание News Aggregator
 
-**Версия:** 4.0.0  
-**Дата:** 2026-08-16
+**Версия:** 4.3.0  
+**Дата:** 2026-08-18
 
 ---
 
@@ -213,7 +213,34 @@ ollama serve
 ollama pull qwen2.5:7b
 ```
 
-### 5. Приложение не запускается
+### 5. Ошибка: `TypeError: catching classes that do not inherit from BaseException`
+
+**Симптомы:**
+```
+TypeError: catching classes that do not inherit from BaseException is not allowed
+```
+в `services/telegram/notification.py`.
+
+**Причина:** `aiohttp.ClientTimeout` — это класс конфигурации, не исключение.
+При рестарте бота или таймауте отправки уведомлений это вызывало краш.
+
+**Решение:** Убедитесь, что версия кода — v4.3.0+ (фикс применён автоматически).
+Если ошибка воспроизводится — проверьте `git log` на наличие коммита
+`fix: remove ClientTimeout from except clauses in NotificationService`.
+
+### 6. Web-источники не парсятся
+
+**Симптомы:**
+```
+InstrumentedAttribute error in WebSourceRepository
+```
+
+**Причина:** Сравнение SQLAlchemy-модели с константой напрямую вместо `.property`.
+
+**Решение:** Обновитесь до v4.2.0+ — `WebSourceRepository.get_sources_due_for_check()`
+исправлен. Для ручного запуска: `/web/sources/{id}/parse` через веб-админку.
+
+### 7. Приложение не запускается
 
 **Проверьте:**
 1. Заполнен ли `.env` файл
@@ -410,3 +437,25 @@ nano .env  # Заполните переменные
 - Ollama: latest
 - Telegram Bot API: aiogram 3.x
 - Telegram UserBot: Telethon 1.30+
+- ChromaDB: 0.5.23
+- sentence-transformers: 3.0.1
+
+---
+
+## 📊 Dashboard
+
+### Вкладки
+
+| Вкладка | Что содержит |
+|---------|-------------|
+| **Overview** | Статистика, статус сервисов, последние новости, быстрые действия |
+| **Analytics** | Графики активности, тренды, воронка модерации, источники, user-activity |
+| **Performance** | Circuit breakers, очереди, LLM, DB, Prometheus, system info, ошибки |
+
+### Автообновление
+
+Данные обновляются автоматически каждые 10 секунд (сервисы) / 30 секунд (статистика).
+
+### Дашборд API
+
+25 endpoint'ов для аналитики и мониторинга. Полный список — `docs/WEB_ADMIN_GUIDE.md`.
