@@ -5,6 +5,7 @@
 """
 
 import logging
+from typing import Optional
 from aiogram import Router, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.filters import StateFilter
@@ -22,6 +23,7 @@ from services.bot.handlers.keyboards import (
 from services.bot.handlers.states import PublisherStates
 
 from services.bot.handlers.access import check_admin_access
+from services.bot.utils import get_channel_info
 
 logger = logging.getLogger(__name__)
 
@@ -162,8 +164,11 @@ async def handle_channel_shared(message: Message, state: FSMContext):
 
     channel_id = chat.chat_id
     title = chat.title or f"Канал {channel_id}"
-    # ChatShared не имеет description, используем пустую строку
-    description = ""
+
+    # Получаем описание канала через каскад (aiogram → Telethon GetFullChannel)
+    api_title, description = await get_channel_info(channel_id, username=chat.username, title=title)
+    if api_title:
+        title = api_title
 
     # === ПРОВЕРКА ПРАВ БОТА В КАНАЛЕ ===
     # Проверяем, является ли бот администратором/владельцем канала с правом публикации
@@ -243,6 +248,7 @@ async def handle_channel_shared(message: Message, state: FSMContext):
         channel_id=channel_id,
         title=title,
         description=description,
+        channel_username=chat.username,
     )
 
     # Получаем категории из БД для выбора
@@ -259,6 +265,7 @@ async def handle_channel_shared(message: Message, state: FSMContext):
             channel_id=channel_id,
             title=title,
             description=description,
+            channel_username=chat.username,
         )
         return
 
@@ -282,6 +289,7 @@ async def save_publisher_without_category(
     channel_id: int,
     title: str,
     description: str,
+    channel_username: Optional[str] = None,
 ):
     """
     Сохранить канал без категории (если категорий нет в БД).
@@ -295,6 +303,7 @@ async def save_publisher_without_category(
             title=title,
             description=description,
             category=None,
+            channel_username=channel_username,
         )
 
     await message.answer(
@@ -325,6 +334,7 @@ async def handle_category_selected(callback: CallbackQuery, state: FSMContext):
     channel_id = data.get('channel_id')
     title = data.get('title')
     description = data.get('description')
+    channel_username = data.get('channel_username')
 
     if not channel_id or not title:
         await callback.answer("❌ Ошибка: данные канала не найдены", show_alert=True)
@@ -368,6 +378,7 @@ async def handle_category_selected(callback: CallbackQuery, state: FSMContext):
             title=title,
             description=description,
             category=category_name,
+            channel_username=channel_username,
         )
 
     try:

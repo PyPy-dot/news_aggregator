@@ -120,6 +120,10 @@ class Settings(BaseSettings):
         default=0.6,
         description='Минимальный порог сходства для постов'
     )
+    vector_search_min_score_news: float = Field(
+        default=0.5,
+        description='Минимальный порог сходства для новостей'
+    )
 
     # Cache settings
     processed_messages_cache_max: int = Field(

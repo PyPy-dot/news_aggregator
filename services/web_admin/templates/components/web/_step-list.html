@@ -1,0 +1,52 @@
+<!-- ================================================================== -->
+<!-- Шаг 1 — Лента: селекторы + карточки + дерево (раскрывашка)         -->
+<!-- ================================================================== -->
+<div class="bg-white rounded-xl shadow-sm">
+    <!-- Заголовок шага + легенда/справка -->
+    <div class="px-4 py-2.5 border-b border-gray-100 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <span class="text-xs font-semibold text-gray-700"><i class="fas fa-list mr-1 text-blue-500"></i>Лента новостей</span>
+            <span class="text-[10px] text-gray-400">Обязательны 3 поля: Container, Title, Link</span>
+        </div>
+        <div class="relative flex items-center gap-1">
+            <button onclick="toggleHelp('help-legend')" class="p-1 text-gray-400 hover:text-blue-500" title="Цвет = подсветка в дереве">
+                <i class="fas fa-circle-info text-xs"></i>
+            </button>
+            <div id="help-legend" class="hidden absolute right-0 top-7"></div>
+            <button onclick="toggleHelp('help-attr')" class="p-1 text-gray-400 hover:text-blue-500" title="Справка по ::attr()">
+                <i class="fas fa-question text-xs"></i>
+            </button>
+            <div id="help-attr" class="hidden absolute right-0 top-7"></div>
+            <span id="parser-progress" class="text-xs font-medium text-gray-500 ml-2">
+                <i class="fas fa-tasks mr-1"></i>Обязат. 0/3 · Опц. 0/4
+            </span>
+        </div>
+    </div>
+
+    <!-- Поля селекторов -->
+    {% include "components/web/_selectors-panel.html" %}
+
+    <!-- Карточки-превью -->
+    <div id="preview-cards-area" class="p-4" style="min-height: 20vh;">
+        <div class="text-center text-gray-400 py-10">
+            <i class="fas fa-th-large text-3xl mb-3 block"></i>
+            <p class="text-sm">Загрузите страницу — здесь появятся карточки-превью</p>
+            <p class="text-xs mt-1">Клик по карточке выделяет её — её link станет URL для шага 2</p>
+        </div>
+    </div>
+
+    <!-- Дерево — раскрывашка -->
+    <div class="border-t border-gray-100">
+        <button onclick="toggleTreePanel()" id="tree-toggle"
+                class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors">
+            <span class="text-xs font-medium text-gray-600">
+                <i class="fas fa-sitemap text-purple-500 mr-1.5"></i>Детальное дерево элементов
+                <span id="tree-toggle-count" class="text-gray-400 ml-1"></span>
+            </span>
+            <i id="tree-toggle-arrow" class="fas fa-chevron-down text-gray-400 text-xs transition-transform"></i>
+        </button>
+        <div id="tree-panel" class="hidden border-t border-gray-100">
+            {% with tp = '', step = 'list' %}{% include "components/web/_tree-panel.html" %}{% endwith %}
+        </div>
+    </div>
+</div>

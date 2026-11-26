@@ -187,8 +187,8 @@ def get_hnsw_config(
     if errors:
         logger.warning(f"⚠️ HNSW config validation warnings: {errors}")
 
-    logger.info(
-        f"📊 HNSW конфигурация для {num_vectors:,} векторов "
+    logger.debug(
+        f"HNSW конфигурация для {num_vectors:,} векторов "
         f"(optimize={optimize_for}): M={M}, construction_ef={construction_ef}, search_ef={search_ef}"
     )
 

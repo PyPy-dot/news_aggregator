@@ -1,0 +1,124 @@
+<!-- ================================================================== -->
+<!-- Шаг 3 — Публикация: форма + опции (F1) + новости + сводка          -->
+<!-- ================================================================== -->
+<div class="bg-white rounded-xl shadow-sm">
+    <div class="px-4 py-2.5 border-b border-gray-100">
+        <span class="text-xs font-semibold text-gray-700"><i class="fas fa-save mr-1 text-green-500"></i>Публикация</span>
+        <span class="text-[10px] text-gray-400 ml-2">Настройки источника и сохранение</span>
+    </div>
+
+    <div class="p-4 space-y-4" id="publish-form">
+
+        <!-- Опции (раскрывашки, F1) -->
+        <div class="border border-gray-200 rounded-lg divide-y divide-gray-100">
+            <!-- Пагинация -->
+            <div class="acc-item">
+                <button onclick="toggleAccordion('acc-pagination')" class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-gray-50">
+                    <span class="text-xs font-medium text-gray-700"><i class="fas fa-infinity text-blue-400 mr-1.5"></i>Пагинация</span>
+                    <span class="flex items-center gap-2">
+                        <span id="acc-pagination-badge" class="text-[9px] text-gray-400"></span>
+                        <i class="fas fa-chevron-down text-gray-400 text-xs acc-arrow transition-transform"></i>
+                    </span>
+                </button>
+                <div id="acc-pagination" class="hidden px-4 pb-3">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">Тип</label>
+                            <select id="pp-type" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" onchange="onPaginationTypeChange()">
+                                <option value="">— нет —</option>
+                                <option value="next_button">next_button (кнопка «далее»)</option>
+                                <option value="url_pattern">url_pattern (шаблон {page})</option>
+                                <option value="offset">offset (параметр ?offset=N)</option>
+                            </select>
+                        </div>
+                        <div id="pp-next-selector-wrap" class="hidden">
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">next_selector</label>
+                            <input type="text" id="pp-next-selector" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" placeholder="a.next-page">
+                        </div>
+                        <div id="pp-url-pattern-wrap" class="hidden">
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">Шаблон URL</label>
+                            <input type="text" id="pp-url-pattern" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" placeholder="https://site.com/page/{page}">
+                        </div>
+                        <div id="pp-offset-wrap" class="hidden">
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">offset_param / шаг</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="pp-offset-param" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono" placeholder="offset">
+                                <input type="number" id="pp-offset-step" class="w-24 px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="20">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">max_pages</label>
+                            <input type="number" id="pp-max-pages" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" value="5" min="1">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">Задержка между страницами (с)</label>
+                            <input type="number" id="pp-delay" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" value="0" min="0">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Фильтры -->
+            <div class="acc-item">
+                <button onclick="toggleAccordion('acc-filters')" class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-gray-50">
+                    <span class="text-xs font-medium text-gray-700"><i class="fas fa-filter text-amber-400 mr-1.5"></i>Фильтры новостей</span>
+                    <span class="flex items-center gap-2">
+                        <span id="acc-filters-badge" class="text-[9px] text-gray-400"></span>
+                        <i class="fas fa-chevron-down text-gray-400 text-xs acc-arrow transition-transform"></i>
+                    </span>
+                </button>
+                <div id="acc-filters" class="hidden px-4 pb-3">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <label class="flex items-center gap-2 cursor-pointer text-xs text-gray-700">
+                            <input type="checkbox" id="pp-clean-html" class="rounded border-gray-300 text-blue-500 focus:ring-blue-400">
+                            Убирать HTML-теги из текста (clean_html)
+                        </label>
+                        <div>
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">min_title_length</label>
+                            <input type="number" id="pp-min-title" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" value="0" min="0">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-[11px] font-medium text-gray-600 mb-1">exclude_patterns (через запятую)</label>
+                            <input type="text" id="pp-exclude" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm" placeholder="реклама, ads, advertisement">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Заголовки -->
+            <div class="acc-item">
+                <button onclick="toggleAccordion('acc-headers')" class="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-gray-50">
+                    <span class="text-xs font-medium text-gray-700"><i class="fas fa-header text-gray-400 mr-1.5"></i>HTTP-заголовки</span>
+                    <span class="flex items-center gap-2">
+                        <span id="acc-headers-badge" class="text-[9px] text-gray-400"></span>
+                        <i class="fas fa-chevron-down text-gray-400 text-xs acc-arrow transition-transform"></i>
+                    </span>
+                </button>
+                <div id="acc-headers" class="hidden px-4 pb-3">
+                    <label class="block text-[11px] font-medium text-gray-600 mb-1">По строке «Key: Value»</label>
+                    <textarea id="pp-headers" rows="3" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono"
+                              placeholder="User-Agent: Mozilla/5.0&#10;Referer: https://site.com"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Новости источника (живое подтверждение) -->
+        <div>
+            <div class="flex items-center justify-between mb-2">
+                <p class="text-[10px] font-medium text-gray-500">Последние новости источника</p>
+                <button onclick="loadSourceNews()" class="text-[10px] text-blue-500 hover:text-blue-700"><i class="fas fa-sync-alt mr-0.5"></i>Обновить</button>
+            </div>
+            <div id="source-news-list" class="space-y-1">
+                <p class="text-[11px] text-gray-400 py-2">Появятся после первого парсинга</p>
+            </div>
+        </div>
+
+        <!-- Сводка -->
+        <div id="publish-summary" class="bg-gray-50 border border-gray-200 rounded-lg p-3">
+            <p class="text-[10px] font-medium text-gray-500 mb-1.5">Сводка</p>
+            <div id="publish-summary-content" class="text-xs text-gray-600 space-y-1">
+                <p class="text-gray-400">Заполните шаги 1–2 — здесь появится статус.</p>
+            </div>
+        </div>
+    </div>
+</div>

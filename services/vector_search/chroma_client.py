@@ -70,7 +70,7 @@ class ChromaVectorStore:
         self.persist_directory.mkdir(parents=True, exist_ok=True)
         self._embedding_service = embedding_service
 
-        logger.info(f"📁 ChromaDB хранилище: {self.persist_directory}")
+        logger.debug(f"ChromaDB хранилище: {self.persist_directory}")
 
         # Инициализация клиента с постоянным хранением
         # Телеметрия отключена через переменные окружения (в начале файла)
@@ -85,7 +85,7 @@ class ChromaVectorStore:
         # Кэш коллекций
         self._collections: dict[str, chromadb.Collection] = {}
 
-        logger.info("✅ ChromaDB клиент инициализирован")
+        logger.debug("ChromaDB клиент инициализирован")
 
     def get_collection(self, name: str) -> chromadb.Collection:
         """
@@ -120,10 +120,9 @@ class ChromaVectorStore:
                 name=name,
                 metadata=config.to_metadata(),
             )
-            logger.info(
-                f"📦 Коллекция '{name}' инициализирована с HNSW: "
-                f"M={config.M}, construction_ef={config.construction_ef}, "
-                f"search_ef={config.search_ef}"
+            logger.debug(
+                f"Коллекция '{name}' готова (HNSW: M={config.M}, "
+                f"construction_ef={config.construction_ef}, search_ef={config.search_ef})"
             )
 
         return self._collections[name]

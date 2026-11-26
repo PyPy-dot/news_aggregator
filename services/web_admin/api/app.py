@@ -38,6 +38,9 @@ logger = logging.getLogger(__name__)
 PUBLIC_PATHS = {"/", "/auth/login", "/auth/logout", "/health", "/docs", "/openapi.json"}
 PUBLIC_PREFIXES = ("/api/", "/dashboard/api/", "/ws/", "/static/", "/auth/")
 
+# API под роутами модулей (news, channels, users, tasks и т.д.) — тоже публичные для get_optional_user
+ROUTER_API_PREFIXES = ("/news/api/", "/channels/api/", "/users/api/", "/tasks/", "/rss/api/", "/web/api/", "/console/api/")
+
 
 class AuthMiddleware(BaseHTTPMiddleware):
     """
@@ -50,7 +53,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
 
         # Проверяем, является ли путь публичным
-        if path in PUBLIC_PATHS or any(path.startswith(p) for p in ("/auth/", "/static/", "/ws/") + PUBLIC_PREFIXES):
+        if path in PUBLIC_PATHS or any(path.startswith(p) for p in ("/auth/", "/static/", "/ws/") + PUBLIC_PREFIXES + ROUTER_API_PREFIXES):
             return await call_next(request)
 
         # Проверяем наличие валидного токена
@@ -582,6 +585,7 @@ app.include_router(users.router, prefix="/users", tags=["Users"])
 app.include_router(tasks.router, prefix="/tasks", tags=["Tasks"])
 app.include_router(rss.router, prefix="/rss", tags=["RSS"])
 app.include_router(web.router, prefix="/web", tags=["Web Parsing"])
+app.include_router(web.api_router, prefix="/web/api", tags=["Web Parsing API"])
 app.include_router(console.router, prefix="/console", tags=["Console"])
 app.include_router(listener_auth.router, prefix="/listener-auth", tags=["Listener Auth"])
 app.include_router(listener_auth_ws.router, prefix="/ws", tags=["Listener Auth WS"])

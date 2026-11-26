@@ -1,0 +1,146 @@
+/* ======================================================================
+   Web Парсинг — визуальный редактор (вынесено из web.html extra_head)
+   ====================================================================== */
+
+/* --- DOM Tree --- */
+.dom-tree-node { cursor: pointer; user-select: none; position: relative; }
+.dom-tree-node:hover { background: #f0f7ff; }
+.dom-tree-node.selected { background: #dbeafe; border-left: 3px solid #3b82f6; }
+
+/* Related node highlight on hover */
+.dom-tree-node.dom-related {
+    background: rgba(250, 204, 21, 0.18) !important;
+    border-left: 3px solid #f59e0b !important;
+}
+.dom-tag { color: #7c3aed; font-weight: 600; }
+.dom-class { color: #059669; }
+.dom-id { color: #d97706; }
+.dom-attr { color: #6b7280; font-size: 11px; }
+.dom-text { color: #374151; font-style: italic; font-size: 12px; }
+.dom-arrow { color: #9ca3af; transition: transform 0.15s; display: inline-block; width: 16px; }
+.dom-arrow.open { transform: rotate(90deg); }
+.dom-children { padding-left: 16px; border-left: 1px solid #e5e7eb; margin-left: 7px; }
+.dom-children.collapsed { display: none; }
+.dom-badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #e5e7eb; color: #6b7280; margin-left: 6px; }
+.dom-dup-badge { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: #fef3c7; color: #92400e; margin-left: 4px; }
+.dom-pin { opacity: 0; transition: opacity 0.15s; cursor: pointer; color: #6b7280; }
+.dom-tree-node:hover .dom-pin { opacity: 1; }
+.dom-pin.pinned { opacity: 1; color: #3b82f6; }
+
+/* --- Scrollbar --- */
+.tree-scroll::-webkit-scrollbar { width: 6px; }
+.tree-scroll::-webkit-scrollbar-track { background: transparent; }
+.tree-scroll::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+
+/* --- Selector highlight on DOM tree nodes --- */
+.dom-tree-node .dom-highlight { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; z-index: 0; border-radius: inherit; }
+.dom-tree-node > *:not(.dom-highlight) { position: relative; z-index: 1; }
+
+.hl-article  { background: rgba(147, 51, 234, 0.12); }
+.hl-title    { background: rgba(59, 130, 246, 0.12); }
+.hl-link     { background: rgba(16, 185, 129, 0.12); }
+.hl-description { background: rgba(245, 158, 11, 0.12); }
+.hl-date     { background: rgba(239, 68, 68, 0.12); }
+.hl-author   { background: rgba(168, 85, 247, 0.12); }
+.hl-image    { background: rgba(236, 72, 153, 0.12); }
+
+.dom-highlight-marker {
+    display: inline-block;
+    width: 3px;
+    height: 14px;
+    border-radius: 2px;
+    margin-right: 2px;
+    flex-shrink: 0;
+    align-self: center;
+}
+.hm-article  { background: #9333ea; }
+.hm-title    { background: #3b82f6; }
+.hm-link     { background: #10b981; }
+.hm-description { background: #f59e0b; }
+.hm-content  { background: #0891b2; }
+.hm-date     { background: #ef4444; }
+.hm-author   { background: #a855f7; }
+.hm-image    { background: #ec4899; }
+
+/* --- Colour the selector input border to match the tree highlight --- */
+.selector-input.hl-active-article    { border-color: #9333ea !important; background: #faf5ff !important; }
+.selector-input.hl-active-title      { border-color: #3b82f6 !important; background: #eff6ff !important; }
+.selector-input.hl-active-link       { border-color: #10b981 !important; background: #ecfdf5 !important; }
+.selector-input.hl-active-description { border-color: #f59e0b !important; background: #fffbeb !important; }
+.selector-input.hl-active-content    { border-color: #0891b2 !important; background: #ecfeff !important; }
+.selector-input.hl-active-date       { border-color: #ef4444 !important; background: #fef2f2 !important; }
+.selector-input.hl-active-author     { border-color: #a855f7 !important; background: #faf5ff !important; }
+.selector-input.hl-active-image      { border-color: #ec4899 !important; background: #fdf2f8 !important; }
+
+/* --- Match count badge in selector panel --- */
+.selector-match-count {
+    font-size: 9px;
+    padding: 0 5px;
+    border-radius: 6px;
+    margin-left: 4px;
+    font-weight: 600;
+}
+.smc-article    { background: #f3e8ff; color: #7c3aed; }
+.smc-title      { background: #dbeafe; color: #2563eb; }
+.smc-link       { background: #d1fae5; color: #059669; }
+.smc-description { background: #fef3c7; color: #d97706; }
+.smc-content    { background: #cffafe; color: #0e7490; }
+.smc-date       { background: #fee2e2; color: #dc2626; }
+.smc-author     { background: #ede9fe; color: #7c3aed; }
+.smc-image      { background: #fce7f3; color: #db2777; }
+
+/* --- Preview panel (element HTML) --- */
+.preview-html { font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 11px; line-height: 1.5; }
+.preview-html .tag { color: #7c3aed; }
+.preview-html .attr-name { color: #d97706; }
+.preview-html .attr-val { color: #059669; }
+
+/* --- Preview Cards --- */
+.preview-card { transition: all 0.15s; border-left: 3px solid transparent; }
+.preview-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+.preview-card.selected { border-left-color: #3b82f6; background: #eff6ff; }
+.preview-card .card-title { font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.preview-card .card-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.preview-card .card-meta { font-size: 10px; color: #9ca3af; }
+.preview-card .card-badge { font-size: 9px; padding: 1px 6px; border-radius: 8px; }
+.preview-card .card-badge.has-value { background: #dcfce7; color: #166534; }
+.preview-card .card-badge.missing { background: #fef3c7; color: #92400e; }
+.cards-scroll::-webkit-scrollbar { width: 4px; }
+.cards-scroll::-webkit-scrollbar-track { background: transparent; }
+.cards-scroll::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 2px; }
+
+/* --- Context Menu (DOM tree right-click) --- */
+#dom-context-menu { min-width: 220px; max-width: 280px; }
+#dom-context-menu .ctx-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 12px; cursor: pointer; font-size: 12px;
+    color: #374151; width: 100%; border: none; background: none; text-align: left;
+}
+#dom-context-menu .ctx-item:hover { background: #eff6ff; color: #1d4ed8; }
+#dom-context-menu .ctx-item .ctx-icon { width: 16px; text-align: center; color: #6b7280; font-size: 11px; }
+#dom-context-menu .ctx-item:hover .ctx-icon { color: #3b82f6; }
+#dom-context-menu .ctx-sep { height: 1px; background: #e5e7eb; margin: 4px 8px; }
+#dom-context-menu .ctx-item .ctx-kbd { margin-left: auto; font-size: 10px; color: #9ca3af; font-family: monospace; }
+
+/* Submenu for "Assign as" */
+.ctx-submenu { position: relative; }
+.ctx-submenu .ctx-submenu-trigger { display: flex; }
+.ctx-submenu .ctx-submenu-list {
+    display: none; position: absolute; left: 100%; top: 0;
+    background: white; border: 1px solid #e5e7eb; border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.1); min-width: 160px; z-index: 10;
+    padding: 4px 0;
+}
+.ctx-submenu:hover .ctx-submenu-list { display: block; }
+
+/* --- Tree search highlight --- */
+.dom-tree-node.tree-match { background: rgba(250, 204, 21, 0.25) !important; }
+.dom-tree-node.tree-match-parent { background: rgba(250, 204, 21, 0.08); }
+.dom-tree-node.tree-hidden { display: none !important; }
+
+/* --- Tree search input clear button --- */
+#tree-search-clear { display: none; }
+
+/* --- Stepper: pointer on clickable steps (текущий — default, см. setStepStatus) --- */
+.ws-step { cursor: pointer; }
+.ws-step:active { opacity: 0.7; }

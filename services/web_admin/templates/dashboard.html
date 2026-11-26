@@ -64,6 +64,20 @@
 
 <!-- ==================== TAB: OVERVIEW ==================== -->
 <div id="tab-overview" class="tab-content active">
+    <!-- Health status bar -->
+    <div class="bg-white rounded-xl shadow-sm p-4 mb-6" id="health-status-bar">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <i class="fas fa-heartbeat text-xl" id="health-icon"></i>
+                <div>
+                    <span class="text-sm font-semibold text-gray-700" id="health-summary-text">Проверка...</span>
+                    <span class="text-xs text-gray-400 ml-2" id="health-components"></span>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2 text-xs" id="health-badges"></div>
+        </div>
+    </div>
+
     <!-- Stat cards -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div class="bg-white rounded-xl shadow-sm p-6 card-hover border-l-4 border-blue-500">
@@ -112,6 +126,25 @@
                 <div class="w-14 h-14 bg-green-100 rounded-xl flex items-center justify-center">
                     <i class="fas fa-users text-green-500 text-2xl"></i>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Activity section -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div class="bg-white rounded-xl shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-user-plus text-green-500 mr-2"></i>Регистрации</h3>
+                <span class="text-xs text-gray-400" id="reg-period-label"></span>
+            </div>
+            <div class="chart-container"><canvas id="chart-registrations"></canvas></div>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-crown text-yellow-500 mr-2"></i>Подписки</h3>
+            </div>
+            <div id="user-subs-panel">
+                <div class="text-center py-8 text-gray-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>
             </div>
         </div>
     </div>
@@ -229,7 +262,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div class="bg-white rounded-xl shadow-sm p-6">
             <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-satellite-dish text-blue-500 mr-2"></i>Источники (30 дней)</h3>
+                <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-satellite-dish text-blue-500 mr-2"></i>Источники <span id="sources-period-label">(30 дней)</span></h3>
             </div>
             <div class="chart-container" style="height:240px"><canvas id="chart-sources30d"></canvas></div>
         </div>
@@ -262,11 +295,11 @@
         </div>
     </div>
 
-    <!-- Trend 7d for analytics tab -->
+    <!-- Trend 7d for analytics tab — all sources comparison -->
     <div class="bg-white rounded-xl shadow-sm p-6 mb-8">
         <div class="flex items-center justify-between mb-4">
-            <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-chart-area text-green-500 mr-2"></i>Тренд обработки (7 дней)</h3>
-            <span class="text-xs text-gray-400">Посты → Проверка → Генерация</span>
+            <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-chart-area text-green-500 mr-2"></i>Тренд источников <span id="analytics-trend-label">(7 дней)</span></h3>
+            <span class="text-xs text-gray-400">Telegram + RSS + Web vs AI новости</span>
         </div>
         <div class="chart-container" style="height:260px"><canvas id="chart-analytics-trend"></canvas></div>
     </div>
@@ -307,8 +340,8 @@
         </div>
     </div>
 
-    <!-- Queues + LLM + ChromaDB -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    <!-- Queues + LLM + ChromaDB + Cache -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div class="bg-white rounded-xl shadow-sm p-6">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-layer-group text-blue-500 mr-2"></i>Очереди</h3>
@@ -333,6 +366,14 @@
                 <div class="text-center py-8 text-gray-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>
             </div>
         </div>
+        <div class="bg-white rounded-xl shadow-sm p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-database text-yellow-500 mr-2"></i>LLM Cache</h3>
+            </div>
+            <div id="perf-cache-panel">
+                <div class="text-center py-8 text-gray-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>
+            </div>
+        </div>
     </div>
 
     <!-- DB + LLM latency -->
@@ -351,6 +392,17 @@
                 <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-stopwatch text-orange-500 mr-2"></i>LLM Latency</h3>
             </div>
             <div class="chart-container"><canvas id="chart-llm-latency"></canvas></div>
+        </div>
+    </div>
+
+    <!-- Recent Errors -->
+    <div class="bg-white rounded-xl shadow-sm p-6 mb-8">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-bold text-gray-800"><i class="fas fa-exclamation-circle text-red-500 mr-2"></i>Последние ошибки</h3>
+            <span class="text-xs text-gray-400" id="errors-count"></span>
+        </div>
+        <div id="recent-errors-panel">
+            <div class="text-center py-8 text-gray-400"><i class="fas fa-spinner fa-spin text-2xl"></i></div>
         </div>
     </div>
 </div>
@@ -466,8 +518,127 @@ function formatUptime(sec) {
 // TAB: OVERVIEW
 // ============================================================
 async function loadOverview() {
-    await Promise.all([loadStatCards(), loadSources(), loadHourlyChart(), loadTrendChart(),
+    await Promise.all([loadHealthStatus(), loadStatCards(), loadUserActivity(), loadSources(), loadHourlyChart(), loadTrendChart(),
         loadModerationChart(), loadUrgencyChart(), loadTasksBreakdown(), loadCategoriesChart(), loadTopChannels()]);
+}
+
+// ============================================================
+// Health Status
+// ============================================================
+async function loadHealthStatus() {
+    const d = await jf('/api/health/full'); if (!d) return;
+    const total = d.components?.length || 0;
+    const healthy = d.summary?.healthy || 0;
+    const unhealthy = d.summary?.unhealthy || 0;
+    const crits = d.summary?.critical_issues || 0;
+
+    const icon = document.getElementById('health-icon');
+    const summary = document.getElementById('health-status-text');
+    const comps = document.getElementById('health-components');
+    const badges = document.getElementById('health-badges');
+
+    if (crits > 0) {
+        icon.className = 'fas fa-heartbeat text-xl text-red-500';
+        summary.textContent = `Критические проблемы`;
+        summary.className = 'text-sm font-semibold text-red-700';
+    } else if (unhealthy > 0) {
+        icon.className = 'fas fa-heartbeat text-xl text-yellow-500';
+        summary.textContent = `Деградация системы`;
+        summary.className = 'text-sm font-semibold text-yellow-700';
+    } else {
+        icon.className = 'fas fa-heartbeat text-xl text-green-500';
+        summary.textContent = `Все системы в норме`;
+        summary.className = 'text-sm font-semibold text-green-700';
+    }
+    comps.textContent = `${healthy}/${total} компонентов`;
+
+    // Mini badges per component
+    let badgeHtml = '';
+    if (d.components) {
+        for (const c of d.components) {
+            const color = c.status === 'healthy' ? 'bg-green-100 text-green-700' :
+                          c.status === 'degraded' ? 'bg-yellow-100 text-yellow-700' :
+                          c.status === 'unknown' ? 'bg-gray-100 text-gray-500' :
+                          'bg-red-100 text-red-700';
+            badgeHtml += `<span class="px-2 py-0.5 rounded-full ${color}" title="${esc(c.message)}">${esc(c.name)}</span>`;
+        }
+    }
+    badges.innerHTML = badgeHtml;
+}
+
+// ============================================================
+// User Activity
+// ============================================================
+let chartRegistrations=null;
+async function loadUserActivity() {
+    const params = getDashParams();
+    const d = await jf(`/dashboard/api/user-activity${params?'?'+params.slice(1):''}`); if (!d) return;
+
+    // Registrations chart
+    const lbl = document.getElementById('reg-period-label');
+    if (lbl && d.start && d.end) lbl.textContent = `${d.start} → ${d.end}`;
+
+    if (chartRegistrations) chartRegistrations.destroy();
+    const regData = d.registrations?.data || [];
+    const regLabels = d.registrations?.labels || [];
+    chartRegistrations = new Chart(document.getElementById('chart-registrations'), {
+        type: 'bar',
+        data: { labels: regLabels, datasets: [{
+            label: 'Новые пользователи',
+            data: regData,
+            backgroundColor: COLORS.green + 'AA',
+            borderColor: COLORS.green,
+            borderWidth: 1,
+            borderRadius: 3,
+        }]},
+        options: { responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { grid: { display: false }, ticks: { maxRotation: 0, maxTicksLimit: 10 } },
+                       y: { beginAtZero: true, grid: { color: '#f3f4f6' }, ticks: { precision: 0 } } }
+        }
+    });
+
+    // Subscriptions panel
+    const subs = document.getElementById('user-subs-panel');
+    const total = d.total || 0;
+    const active = d.active_subs || 0;
+    const expired = d.expired_subs || 0;
+    const endingSoon = d.ending_soon || 0;
+    const roles = d.roles || {};
+    const subPct = total > 0 ? (active / total * 100).toFixed(1) : 0;
+
+    let html = `
+        <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="bg-green-50 rounded-lg p-3 text-center">
+                <p class="text-2xl font-bold text-green-600">${active}</p>
+                <p class="text-xs text-gray-500">Активные (${subPct}%)</p>
+            </div>
+            <div class="bg-red-50 rounded-lg p-3 text-center">
+                <p class="text-2xl font-bold text-red-600">${expired}</p>
+                <p class="text-xs text-gray-500">Истекшие</p>
+            </div>
+        </div>
+        ${endingSoon > 0 ? `<div class="mb-3 p-2 bg-yellow-50 border-l-4 border-yellow-400 rounded">
+            <div class="flex items-center space-x-2">
+                <i class="fas fa-exclamation-triangle text-yellow-500"></i>
+                <span class="text-sm text-yellow-700">${endingSoon} подписок истекают на этой неделе</span>
+            </div></div>` : ''}
+        <div class="flex items-center justify-between text-xs text-gray-500 border-t pt-2">
+            <span><i class="fas fa-user-shield text-blue-500 mr-1"></i>Admins: ${roles.admin || 0}</span>
+            <span><i class="fas fa-user text-gray-400 mr-1"></i>Users: ${roles.user || 0}</span>
+        </div>`;
+
+    // Top tags
+    if (d.top_tags && d.top_tags.length) {
+        html += `<div class="mt-3"><p class="text-xs text-gray-500 mb-1">Популярные теги:</p>
+            <div class="flex flex-wrap gap-1">`;
+        d.top_tags.forEach(t => {
+            html += `<span class="px-2 py-0.5 bg-indigo-50 text-indigo-600 text-xs rounded-full">${esc(t.tag)} (${t.count})</span>`;
+        });
+        html += `</div></div>`;
+    }
+
+    subs.innerHTML = html;
 }
 
 async function loadStatCards() {
@@ -633,6 +804,13 @@ let chartSources30d=null;
 async function loadSources30dChart() {
     const params = getDashParams();
     const d=await jf(`/dashboard/api/time-series?metrics=posts,rss,web&granularity=${dashGranularity}${params}`); if(!d) return;
+
+    // Update dynamic period label
+    const lbl = document.getElementById('sources-period-label');
+    if (lbl && d.start && d.end) {
+        lbl.textContent = `(${d.start} → ${d.end})`;
+    }
+
     if(chartSources30d) chartSources30d.destroy();
     chartSources30d=new Chart(document.getElementById('chart-sources30d'),{
         type:'line',data:{labels:d.labels,datasets:[
@@ -652,10 +830,11 @@ async function loadAgentStats() {
     let html='';
     d.agents.forEach((a,i)=>{
         const rate=a.total?a.success/a.total*100:0;
+        const llmColor=a.avg_llm_latency_ms>5000?'text-red-600':a.avg_llm_latency_ms>2000?'text-yellow-600':'text-green-600';
         html+=`<div class="mb-3">
             <div class="flex items-center justify-between mb-1">
                 <span class="text-sm font-medium text-gray-700">${a.name}</span>
-                <span class="text-xs text-gray-500">${a.total} задач · ${(a.avg_duration_ms||0).toFixed(0)}ms</span>
+                <span class="text-xs text-gray-500">${a.total} задач · task ${(a.avg_duration_ms||0).toFixed(0)}ms · <span class="${llmColor}">LLM ${(a.avg_llm_latency_ms||0).toFixed(0)}ms</span></span>
             </div>
             <div class="w-full bg-gray-200 rounded-full h-2">
                 <div class="h-2 rounded-full" style="width:${rate}%;background:${colors[i%colors.length]}"></div>
@@ -664,6 +843,7 @@ async function loadAgentStats() {
                 <span class="text-green-600">✓ ${a.success}</span>
                 <span class="text-red-600">✗ ${a.failed}</span>
                 ${a.retried?`<span class="text-yellow-600">↻ ${a.retried}</span>`:''}
+                ${a.llm_calls>0?`<span class="text-cyan-600">⚡ ${a.llm_calls} LLM calls</span>`:''}
             </div>
         </div>`;
     });
@@ -704,12 +884,21 @@ async function loadUrgencyCategoryMatrix() {
 let chartAnalyticsTrend=null;
 async function loadAnalyticsTrend() {
     const params = getDashParams();
-    const d=await jf(`/dashboard/api/time-series?metrics=posts,generated&granularity=${dashGranularity}${params}`); if(!d) return;
+    const d=await jf(`/dashboard/api/time-series?metrics=posts,rss,web,generated&granularity=${dashGranularity}${params}`); if(!d) return;
+
+    // Update dynamic label
+    const lbl = document.getElementById('analytics-trend-label');
+    if (lbl && d.start && d.end) {
+        lbl.textContent = `(${d.start} → ${d.end})`;
+    }
+
     if(chartAnalyticsTrend) chartAnalyticsTrend.destroy();
     chartAnalyticsTrend=new Chart(document.getElementById('chart-analytics-trend'),{
-        type:'bar',data:{labels:d.labels,datasets:[
-            {label:'Посты',data:d.series?.posts||[],backgroundColor:COLORS.blue+'CC',borderColor:COLORS.blue,borderWidth:1,borderRadius:4},
-            {label:'AI новости',data:d.series?.generated||[],backgroundColor:COLORS.indigo+'CC',borderColor:COLORS.indigo,borderWidth:1,borderRadius:4}
+        type:'line',data:{labels:d.labels,datasets:[
+            {label:'Telegram',data:d.series?.posts||[],borderColor:COLORS.blue,backgroundColor:COLORS.blue+'15',fill:true,tension:.3,pointRadius:2,order:3},
+            {label:'RSS',data:d.series?.rss||[],borderColor:COLORS.orange,backgroundColor:COLORS.orange+'15',fill:true,tension:.3,pointRadius:2,order:2},
+            {label:'Web',data:d.series?.web||[],borderColor:COLORS.cyan,backgroundColor:COLORS.cyan+'15',fill:true,tension:.3,pointRadius:2,order:1},
+            {label:'AI новости',data:d.series?.generated||[],borderColor:COLORS.indigo,backgroundColor:COLORS.indigo+'25',fill:true,tension:.4,pointRadius:4,borderWidth:2,order:0}
         ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,padding:15}}},
             scales:{x:{grid:{display:false},ticks:{maxRotation:0}},y:{beginAtZero:true,grid:{color:'#f3f4f6'},ticks:{precision:0}}}}
     });
@@ -720,7 +909,7 @@ async function loadAnalyticsTrend() {
 // ============================================================
 async function loadPerformance() {
     await Promise.all([loadPerfSystemInfo(), loadPerfServiceUptime(), loadPerfCircuitBreakers(),
-        loadPerfQueues(), loadPerfLLMStats(), loadPerfChromaDB(), loadPerfDBMetrics(), loadPerfLLMLatency()]);
+        loadPerfQueues(), loadPerfLLMStats(), loadPerfChromaDB(), loadPerfDBMetrics(), loadPerfLLMLatency(), loadPerfCacheStats(), loadPerfRecentErrors()]);
 }
 
 async function loadPerfSystemInfo() {
@@ -803,7 +992,8 @@ async function loadPerfLLMStats() {
         <div class="flex items-center space-x-2"><i class="fas ${h?'fa-check-circle text-green-500':'fa-times-circle text-red-500'}"></i>
         <div><p class="text-sm font-medium text-gray-800">${esc(p.name)}</p><p class="text-xs text-gray-500">${esc(p.model||'')}</p></div></div>
         <div class="text-right"><span class="px-2 py-0.5 ${h?'bg-green-100 text-green-700':'bg-red-100 text-red-700'} text-xs rounded-full">${h?'OK':'Error'}</span>
-        ${p.latency_ms>0?`<p class="text-xs text-gray-400 mt-1">${p.latency_ms.toFixed(0)}ms</p>`:''}</div></div>`};
+        ${p.latency_ms>0?`<p class="text-xs text-gray-400 mt-1">last: ${p.latency_ms.toFixed(0)}ms</p>`:''}
+        ${p.avg_latency_ms>0?`<p class="text-xs ${p.avg_latency_ms>5000?'text-red-600':p.avg_latency_ms>2000?'text-yellow-600':'text-green-600'}">avg: ${p.avg_latency_ms.toFixed(0)}ms</p>`:''}</div></div>`};
     if(Array.isArray(d.primary)) d.primary.forEach(p=>html+=show(p));
     else if(d.primary?.name) html+=show(d.primary);
     if(d.open_breakers?.length) html+=`<div class="mt-3 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
@@ -821,6 +1011,54 @@ async function loadPerfChromaDB() {
         <span class="text-sm font-medium text-gray-700">Всего векторов</span><span class="text-xl font-bold text-cyan-600">${(d.total_vectors||0).toLocaleString()}</span></div>
         <div class="mt-1 text-xs ${d.reindexed?'text-green-600':'text-orange-600'}"><i class="fas ${d.reindexed?'fa-check':'fa-hourglass-half'} mr-1"></i>${d.reindexed?'Готово':'В процессе'}</div></div>`;
     document.getElementById('perf-chromadb-panel').innerHTML=html;
+}
+
+async function loadPerfRecentErrors() {
+    const d=await jf('/dashboard/api/performance/recent-errors'); if(!d) return;
+    const panel=document.getElementById('recent-errors-panel');
+    const countEl=document.getElementById('errors-count');
+    if(!d.errors||!d.errors.length){
+        panel.innerHTML='<div class="text-center py-6 text-green-600"><i class="fas fa-check-circle text-xl mr-2"></i>Ошибок нет — всё работает</div>';
+        countEl.textContent='0 ошибок';
+        return;
+    }
+    countEl.textContent=`${d.errors.length} проблем`;
+    const sevIcon={critical:'fa-times-circle text-red-500',warning:'fa-exclamation-triangle text-yellow-500'};
+    const sevBg={critical:'bg-red-50 border-l-red-400',warning:'bg-yellow-50 border-l-yellow-400'};
+    const sevBadge={critical:'bg-red-100 text-red-700',warning:'bg-yellow-100 text-yellow-700'};
+    const sevLabel={critical:'Critical',warning:'Warning'};
+    let html='<div class="space-y-2">';
+    for(const e of d.errors){
+        const s=e.severity||'warning';
+        html+=`<div class="flex items-start space-x-3 p-3 rounded-lg border-l-4 ${sevBg[s]}">
+            <i class="fas ${sevIcon[s]} mt-0.5"></i>
+            <div class="flex-1 min-w-0"><div class="flex items-center justify-between">
+                <span class="text-sm font-semibold text-gray-800">${esc(e.component)}</span>
+                <span class="px-2 py-0.5 ${sevBadge[s]} text-xs rounded-full ml-2">${sevLabel[s]}</span></div>
+                <p class="text-xs text-gray-600 mt-0.5">${esc(e.message)}</p></div></div>`;
+    }
+    panel.innerHTML=html+'</div>';
+}
+
+async function loadPerfCacheStats() {
+    const d=await jf('/dashboard/api/performance/prometheus'); if(!d||!d.content) return;
+    let hits=0, misses=0;
+    for(const line of d.content.split('\n')){
+        const mH=line.match(/llm_cache_hits_total ([\d.]+)/);
+        if(mH) hits=parseInt(mH[1]);
+        const mM=line.match(/llm_cache_misses_total ([\d.]+)/);
+        if(mM) misses=parseInt(mM[1]);
+    }
+    const total=hits+misses;
+    const rate=total>0?(hits/total*100).toFixed(1):0;
+    const color=rate>60?'text-green-600':rate>30?'text-yellow-600':'text-gray-600';
+    document.getElementById('perf-cache-panel').innerHTML=total>0?`
+        <div class="text-center mb-3"><span class="text-4xl font-bold ${color}">${rate}%</span>
+        <p class="text-xs text-gray-500 mt-1">hit rate</p></div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-green-50 rounded-lg p-2 text-center"><p class="text-gray-500">Hits</p><p class="font-bold text-green-600 text-lg">${hits.toLocaleString()}</p></div>
+            <div class="bg-red-50 rounded-lg p-2 text-center"><p class="text-gray-500">Misses</p><p class="font-bold text-red-600 text-lg">${misses.toLocaleString()}</p></div>
+        </div>`:`<div class="text-center py-4 text-gray-400 text-sm">Кэш не используется</div>`;
 }
 
 async function loadPerfDBMetrics() {
@@ -844,19 +1082,35 @@ async function loadPerfLLMLatency() {
     for(const line of lines){
         const m=line.match(/agent_tasks_total{agent_name="([^"]+)",status="([^"]+)"} ([\d.]+)/);
         if(m){const[name,status,val]=m.groups();if(!agentData[name])agentData[name]={name,model:'',success:0,failed:0};agentData[name][status]=parseInt(val);}
-        const m2=line.match(/agent_task_duration_seconds_sum{agent_name="([^"]+)",method_name="([^"]+)"} ([\d.]+)/);
-        if(m2){const[name,model,val]=m2.groups();if(agentData[name]){agentData[name]._sum=parseFloat(val);agentData[name].model=model;}}
-        const m3=line.match(/agent_task_duration_seconds_count{agent_name="([^"]+)"} ([\d.]+)/);
-        if(m3){const[name,val]=m3.groups();if(agentData[name])agentData[name]._count=parseInt(val);}
+        const m2=line.match(/llm_request_duration_seconds_sum{agent="([^"]+)",model="([^"]+)"} ([\d.]+)/);
+        if(m2){const[name,model,val]=m2.groups();if(!agentData[name])agentData[name]={name,model,success:0,failed:0};agentData[name]._llm_sum=parseFloat(val);agentData[name].model=model;}
+        const m3=line.match(/llm_request_duration_seconds_count{agent="([^"]+)",model="([^"]+)"} ([\d.]+)/);
+        if(m3){const[name,,val]=m3.groups();if(!agentData[name])agentData[name]={name,model:'',success:0,failed:0};agentData[name]._llm_count=parseInt(val);}
+        const m4=line.match(/agent_task_duration_seconds_sum{agent_name="([^"]+)",method_name="([^"]+)"} ([\d.]+)/);
+        if(m4){const[name,model,val]=m4.groups();if(!agentData[name])agentData[name]={name,model,success:0,failed:0};if(!agentData[name].model)agentData[name].model=model;}
     }
     if(chartLLMLatency) chartLLMLatency.destroy();
-    const agents=Object.values(agentData);
-    const colors=[COLORS.blue,COLORS.green,COLORS.purple,COLORS.orange,COLORS.cyan];
+    const agents=Object.values(agentData).filter(a=>a.success+a.failed>0);
+    if(agents.length===0){
+        document.getElementById('chart-llm-latency').parentElement.innerHTML=`<div class="text-center py-8 text-gray-400"><i class="fas fa-info-circle text-2xl mb-2"></i><p>Нет данных — ожидаются LLM-вызовы агентов</p></div>`;
+        return;
+    }
+    const avgLlms=agents.map(a=>{
+        const c=a._llm_count||0; return c>0 ? (a._llm_sum/c*1000).toFixed(0) : '—';
+    });
+    const avgColors=agents.map(a=>{
+        const c=a._llm_count||0; const ms=c>0?a._llm_sum/c*1000:0;
+        return ms>5000?'#EF4444':ms>2000?'#F59E0B':'#10B981';
+    });
     chartLLMLatency=new Chart(document.getElementById('chart-llm-latency'),{
         type:'bar',data:{labels:agents.map(a=>`${a.name} (${a.model||''})`),datasets:[
-            {label:'Total',data:agents.map(a=>a.success+a.failed),backgroundColor:colors.slice(0,agents.length).map(c=>c+'CC'),borderWidth:1,borderRadius:6}
-        ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
-            scales:{x:{grid:{display:false}},y:{beginAtZero:true,grid:{color:'#f3f4f6'},ticks:{precision:0}}}}
+            {label:'Avg LLM Latency (ms)',data:avgLlms,
+             backgroundColor:avgColors.map(c=>c+'CC'),borderColor:avgColors,borderWidth:1,borderRadius:6,order:1},
+            {label:'LLM Calls',data:agents.map(a=>a._llm_count||0),type:'line',
+             borderColor:COLORS.cyan,backgroundColor:'transparent',borderWidth:2,tension:.4,pointRadius:4,yAxisID:'y1',order:0}
+        ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:12,padding:15}}},
+            scales:{x:{grid:{display:false}},y:{position:'left',beginAtZero:true,grid:{color:'#f3f4f6'},ticks:{precision:0,callback:v=>v==='—'?'—':v+'ms'}},
+                y1:{position:'right',beginAtZero:true,grid:{display:false},ticks:{precision:0}}}}
     });
 }
 

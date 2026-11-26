@@ -289,6 +289,17 @@ class CategorizationProcessor:
 
             await session.commit()
 
+    def _get_channel_link(self, publisher) -> str:
+        """
+        Получить ссылку на канал публикации.
+
+        Returns:
+            Ссылка вида 't.me/username' или пустая строка
+        """
+        if hasattr(publisher, 'channel_username') and publisher.channel_username:
+            return f't.me/{publisher.channel_username}'
+        return ''
+
     async def _publish_after_analysis(
         self,
         post_id: int,
@@ -306,8 +317,9 @@ class CategorizationProcessor:
         без использования NewsOrchestrator (который требует запущенную шину событий).
 
         Логика публикации:
-        1. Отправка подписчикам через бота с учётом предпочтений (категории, тэги)
-        2. Публикация в каналы с той же категорией (если есть)
+        1. Поиск каналов-публикаторов с совпадающей категорией
+        2. Отправка подписчикам через бота с учётом предпочтений (категории, тэги)
+        3. Публикация в каналы с той же категорией (если есть)
 
         Args:
             post_id: ID поста
@@ -329,7 +341,6 @@ class CategorizationProcessor:
             # Бот для публикации в каналы + username для ссылок
             bot = await get_bot_instance_async(wait=True, timeout=10.0)
             bot_username = ''
-            publisher_channel_link = ''
             if bot:
                 try:
                     me = await bot.get_me()
@@ -337,19 +348,26 @@ class CategorizationProcessor:
                 except Exception:
                     pass
 
-            # Форматируем текст в едином формате срочной новости
-            formatted_text = format_urgent_news_html(
-                text=text,
-                urgency=urgency,
-                category=category,
-                bot_username=bot_username,
-                publisher_channel_link=publisher_channel_link,
-            )
-
             db_service = get_database_service()
             async with db_service.session_context() as session:
                 factory = RepositoryFactory(session)
                 publishers_repo = factory.publishers()
+
+                # 0. Находим каналы-публикаторы с совпадающей категорией
+                publishers = await publishers_repo.get_all(active_only=True)
+                matching_publishers = [
+                    pub for pub in publishers
+                    if pub.category is None or pub.category == category
+                ]
+
+                # Получаем ссылку и название первого matching канала для подписчиков
+                publisher_channel_link = ''
+                publisher_channel_title = ''
+                if matching_publishers:
+                    publisher_channel_link = self._get_channel_link(
+                        matching_publishers[0]
+                    )
+                    publisher_channel_title = matching_publishers[0].title
 
                 # 1. Отправка подписчикам с учётом предпочтений
                 subscribers_sent = 0
@@ -362,29 +380,39 @@ class CategorizationProcessor:
                         urgency=urgency,
                         bot_username=bot_username,
                         publisher_channel_link=publisher_channel_link,
+                        publisher_channel_title=publisher_channel_title,
                     )
 
                 # 2. Публикация в каналы с той же категорией
-                publishers = await publishers_repo.get_all(active_only=True)
                 published_to_channels = 0
                 channel_names = []
 
-                for publisher in publishers:
-                    # Публикуем в каналы с совпадающей категорией
-                    # Если категория канала не задана — публикуем всегда (универсальный канал)
-                    if publisher.category is None or publisher.category == category:
-                        try:
-                            await self._publish_to_telegram_channel(
-                                bot=bot,
-                                channel_id=publisher.channel_id,
-                                text=formatted_text,
-                            )
-                            published_to_channels += 1
-                            channel_names.append(publisher.title)
-                        except Exception as e:
-                            logger.error(
-                                f"❌ Ошибка публикации в канал {publisher.channel_id}: {e}"
-                            )
+                for publisher in matching_publishers:
+                    try:
+                        # Получаем ссылку на этот конкретный канал
+                        pub_link = self._get_channel_link(publisher)
+
+                        # Форматируем текст с ссылкой на этот канал
+                        formatted_text = format_urgent_news_html(
+                            text=text,
+                            urgency=urgency,
+                            category=category,
+                            bot_username=bot_username,
+                            publisher_channel_link=pub_link,
+                            publisher_channel_title=publisher.title,
+                        )
+
+                        await self._publish_to_telegram_channel(
+                            bot=bot,
+                            channel_id=publisher.channel_id,
+                            text=formatted_text,
+                        )
+                        published_to_channels += 1
+                        channel_names.append(publisher.title)
+                    except Exception as e:
+                        logger.error(
+                            f"❌ Ошибка публикации в канал {publisher.channel_id}: {e}"
+                        )
 
                 # Итоговый лог одним сообщением
                 destinations = []

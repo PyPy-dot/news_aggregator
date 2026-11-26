@@ -1,0 +1,33 @@
+<!-- ================================================================== -->
+<!-- Верхняя панель: URL + источники                                     -->
+<!-- ================================================================== -->
+<div class="bg-white rounded-xl shadow-sm p-4 mb-4">
+    <div class="flex items-center gap-3 flex-wrap">
+        <div class="flex-1 min-w-[300px]">
+            <label class="block text-xs font-medium text-gray-500 mb-1">URL страницы для парсинга</label>
+            <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                    <i class="fas fa-globe absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs"></i>
+                    <input type="url" id="page-url"
+                           class="pl-8 pr-3 py-2 border border-gray-300 rounded-lg text-sm w-full font-mono focus:ring-2 focus:ring-blue-500"
+                           placeholder="https://example.com/news">
+                </div>
+                <button onclick="analyzePage()" id="analyze-btn"
+                        class="px-4 py-2 bg-blue-500 text-white text-sm rounded-lg hover:bg-blue-600 transition-colors font-medium whitespace-nowrap">
+                    <i class="fas fa-search-plus mr-1"></i>Загрузить
+                </button>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+            <button onclick="toggleSourcesPanel()" id="toggle-sources-btn"
+                    class="px-3 py-2 bg-gray-100 text-gray-600 text-sm rounded-lg hover:bg-gray-200 transition-colors">
+                <i class="fas fa-list mr-1"></i>Источники
+            </button>
+            <button onclick="saveFromUrlBar()"
+                    class="px-4 py-2 bg-green-500 text-white text-sm rounded-lg hover:bg-green-600 transition-colors font-medium whitespace-nowrap"
+                    title="Сохранить текущий парсер как источник">
+                <i class="fas fa-save mr-1"></i>Сохранить
+            </button>
+        </div>
+    </div>
+</div>

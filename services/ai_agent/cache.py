@@ -120,6 +120,11 @@ class LLMResponseCache:
 
             if key not in self._cache:
                 self._misses += 1
+                try:
+                    from services.monitoring.metrics import llm_cache_misses
+                    llm_cache_misses.inc()
+                except Exception:
+                    pass
                 return None
 
             entry = self._cache[key]
@@ -128,12 +133,22 @@ class LLMResponseCache:
             if entry.is_expired():
                 del self._cache[key]
                 self._misses += 1
+                try:
+                    from services.monitoring.metrics import llm_cache_misses
+                    llm_cache_misses.inc()
+                except Exception:
+                    pass
                 logger.debug(f"🕒 Кэш промах (истёк TTL): {key[:16]}...")
                 return None
 
             # Переместить в конец (LRU - недавно использованные)
             self._cache.move_to_end(key)
             self._hits += 1
+            try:
+                from services.monitoring.metrics import llm_cache_hits
+                llm_cache_hits.inc()
+            except Exception:
+                pass
             logger.debug(f"✅ Кэш попадание: {key[:16]}... (TTL={entry.remaining_ttl():.0f}s)")
             return entry.value
 

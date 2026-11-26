@@ -18,6 +18,7 @@ from services.bot.handlers.keyboards import ikb1
 from services.bot.handlers.router import admin
 from services.bot.handlers.states import AddChannel, DeleteChannel, TrustedChannel, EditNewsStates
 from services.bot.handlers.access import check_admin_access
+from services.bot.utils import get_channel_info
 
 logger = logging.getLogger(__name__)
 
@@ -65,8 +66,13 @@ async def fadd_channel(message: Message, state: FSMContext):
     data = message.chat_shared
     await message.delete()
 
-    # Извлекаем описание (может быть None)
-    description = data.description if hasattr(data, 'description') and data.description else ''
+    channel_id = data.chat_id
+    title = data.title
+
+    # Получаем описание канала через каскад (aiogram → Telethon GetFullChannel)
+    api_title, description = await get_channel_info(channel_id, username=data.username, title=title)
+    if api_title:
+        title = api_title
 
     db_service = get_database_service()
     async with db_service.session_context() as session:
@@ -74,20 +80,20 @@ async def fadd_channel(message: Message, state: FSMContext):
         channels_repo = factory.channels()
 
         is_success = await channels_repo.create_channel(
-            channel_id=data.chat_id,
-            title=data.title,
+            channel_id=channel_id,
+            title=title,
             description=description
         )
 
     if is_success:
         desc_text = f'\n📝 Описание: {description[:100]}{"..." if len(description) > 100 else ""}' if description else ''
-        await message.answer(f'Готово! Добавили {data.title} в бд{desc_text}')
+        await message.answer(f'Готово! Добавили {title} в бд{desc_text}')
         await state.clear()
         # Показываем меню работы с каналами
         from services.bot.handlers.keyboards import ikb1
         await message.answer('📢 **Работа с каналами**\n\nВыберите действие:', reply_markup=ikb1, parse_mode='Markdown')
     else:
-        await message.answer(f'{data.title} уже в бд')
+        await message.answer(f'{title} уже в бд')
 
 
 @admin.message(DeleteChannel.delete_channel, F.chat_shared)

@@ -11,7 +11,10 @@ import logging
 from typing import Optional, Tuple
 
 from database import RepositoryFactory
-from services.web.parser import WebParserService, StaticWebParser, ParserConfig, get_web_parser_service
+from services.web.parser import (
+    WebParserService, StaticWebParser, ParserConfig, ParseResult,
+    get_web_parser_service,
+)
 from services.categorization.queue import CategorizationQueue, CategorizationTask
 
 logger = logging.getLogger(__name__)
@@ -84,11 +87,20 @@ class WebProcessorService:
             selectors=config_dict.get('selectors', {}),
             pagination=config_dict.get('pagination'),
             headers=config_dict.get('headers'),
+            post_processing=config_dict.get('post_processing'),
+            article_selectors=config_dict.get('article_selectors'),
+            fetch_article=config_dict.get('fetch_article', False),
         )
 
         # Парсим
         parser = self.parser_service.create_static_parser(parser_config)
-        items = parser.parse(source.url)
+        parse_result: ParseResult = parser.parse(source.url)
+        items = parse_result.items
+
+        # Логирование ошибок парсинга
+        if parse_result.errors:
+            for err in parse_result.errors[:5]:
+                logger.warning(f"⚠️ {source.name}: {err}")
 
         # Сохраняем уникальные новости
         new_count = 0

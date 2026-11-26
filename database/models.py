@@ -122,6 +122,8 @@ class Publisher(Base):
     channel_id = mapped_column(BigInteger, unique=True)
     # Название канала
     title = mapped_column(String)
+    # Username канала для ссылок (t.me/username), если публичный
+    channel_username = mapped_column(String, nullable=True, default=None)
     # Описание канала
     description = mapped_column(String, default='')
     # Активен ли канал для публикации

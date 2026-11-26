@@ -391,6 +391,7 @@ class NotificationService:
         urgency: int = 1,
         bot_username: str = '',
         publisher_channel_link: str = '',
+        publisher_channel_title: str = '',
     ) -> int:
         """
         Отправить новость подписчикам с учётом предпочтений.
@@ -421,7 +422,7 @@ class NotificationService:
                 await session.refresh(subscriber)
 
                 if await self._send_to_subscriber(
-                    session, subscriber, news_text, category, tags, sent_count, urgency, news_id, bot_username, publisher_channel_link
+                    session, subscriber, news_text, category, tags, sent_count, urgency, news_id, bot_username, publisher_channel_link, publisher_channel_title
                 ):
                     sent_count += 1
 
@@ -435,6 +436,7 @@ class NotificationService:
         urgency: int = 1,
         bot_username: str = '',
         publisher_channel_link: str = '',
+        publisher_channel_title: str = '',
     ) -> int:
         """
         Отправить новость всем подписчикам (игнорируя предпочтения).
@@ -477,12 +479,13 @@ class NotificationService:
                     if await self._send_to_subscriber_simple(
                         session, subscriber, news_text, sent_count, urgency, news_id,
                         category='', bot_username=bot_username, publisher_channel_link=publisher_channel_link,
+                        publisher_channel_title=publisher_channel_title,
                     ):
                         sent_count += 1
                 else:
                     # Отправляем с проверкой предпочтений
                     if await self._send_to_subscriber(
-                        session, subscriber, news_text, 'Общее', [], sent_count, urgency, news_id, bot_username, publisher_channel_link
+                        session, subscriber, news_text, 'Общее', [], sent_count, urgency, news_id, bot_username, publisher_channel_link, publisher_channel_title
                     ):
                         sent_count += 1
 
@@ -499,6 +502,7 @@ class NotificationService:
         category: str = '',
         bot_username: str = '',
         publisher_channel_link: str = '',
+        publisher_channel_title: str = '',
     ) -> bool:
         """
         Отправить новость одному подписчику (без проверки предпочтений).
@@ -514,6 +518,7 @@ class NotificationService:
         Returns:
             True если отправлено успешно
         """
+        news_id_str = f"news_id={news_id}, " if news_id else ""
         try:
             # Получаем Telegram ID
             telegram_id = _decrypt_subscriber_id(subscriber)
@@ -530,7 +535,6 @@ class NotificationService:
                     bot = None
 
             if bot is None:
-                news_id_str = f"news_id={news_id}, " if news_id else ""
                 logger.error(
                     f"❌ Бот недоступен для отправки подписчику "
                     f"({news_id_str}subscriber_id={subscriber.id})"
@@ -538,7 +542,7 @@ class NotificationService:
                 return False
 
             # Отправляем уведомление с retry logic для обработки таймаутов и сетевых ошибок
-            message = _format_subscriber_message(news_text, urgency, category=category, bot_username=bot_username, publisher_channel_link=publisher_channel_link)
+            message = _format_subscriber_message(news_text, urgency, category=category, bot_username=bot_username, publisher_channel_link=publisher_channel_link, publisher_channel_title=publisher_channel_title)
 
             # Retry logic: 3 попытки с экспоненциальной задержкой
             retries = 3
@@ -628,6 +632,7 @@ class NotificationService:
         news_id: int = None,
         bot_username: str = '',
         publisher_channel_link: str = '',
+        publisher_channel_title: str = '',
     ) -> bool:
         """
         Отправить новость одному подписчику.
@@ -640,6 +645,7 @@ class NotificationService:
         Returns:
             True если отправлено успешно
         """
+        news_id_str = f"news_id={news_id}, " if news_id else ""
         try:
             # Пропускаем админов
             if subscriber.role == 'admin':
@@ -664,11 +670,9 @@ class NotificationService:
             if telegram_id is None:
                 return False
 
-            news_id_str = f"news_id={news_id}, " if news_id else ""
-
             # Отправляем уведомление с retry logic для обработки таймаутов и сетевых ошибок
             if self._bot:
-                message = _format_subscriber_message(news_text, urgency, category=category, bot_username=bot_username, publisher_channel_link=publisher_channel_link)
+                message = _format_subscriber_message(news_text, urgency, category=category, bot_username=bot_username, publisher_channel_link=publisher_channel_link, publisher_channel_title=publisher_channel_title)
 
                 # Retry logic: 3 попытки с экспоненциальной задержкой
                 retries = 3
@@ -827,6 +831,7 @@ def format_urgent_news_html(
     category: str = '',
     bot_username: str = '',
     publisher_channel_link: str = '',
+    publisher_channel_title: str = '',
 ) -> str:
     """
     Единый формат срочной новости для всех каналов доставки.
@@ -837,6 +842,7 @@ def format_urgent_news_html(
         category: Категория новости
         bot_username: Username бота для ссылки (@botname)
         publisher_channel_link: Ссылка на канал публикации (t.me/channel)
+        publisher_channel_title: Название канала для отображения
 
     Returns:
         Форматированное HTML-сообщение
@@ -876,7 +882,11 @@ def format_urgent_news_html(
     footer_parts = []
     if publisher_channel_link:
         safe_link = html.escape(publisher_channel_link)
-        footer_parts.append(f'<a href="{safe_link}">\U0001f4f0 Канал</a>')
+        channel_label = publisher_channel_title if publisher_channel_title else 'Канал'
+        footer_parts.append(f'<a href="{safe_link}">\U0001f4f0 {html.escape(str(channel_label))}</a>')
+    elif publisher_channel_title:
+        # Канал без публичной ссылки — показываем название как текст
+        footer_parts.append(f'\U0001f4f0 {html.escape(str(publisher_channel_title))}')
     if bot_username:
         safe_url = f'https://t.me/{html.escape(bot_username)}'
         footer_parts.append(f'<a href="{safe_url}">\U0001f916 Бот</a>')
@@ -894,6 +904,7 @@ def _format_subscriber_message(
     channel_title: str = '',
     bot_username: str = '',
     publisher_channel_link: str = '',
+    publisher_channel_title: str = '',
 ) -> str:
     """
     Сформировать HTML-сообщение для подписчика.
@@ -908,6 +919,7 @@ def _format_subscriber_message(
         channel_title: Название канала (для совместимости)
         bot_username: Username бота для ссылки
         publisher_channel_link: Ссылка на канал публикации
+        publisher_channel_title: Название канала для отображения
 
     Returns:
         Форматированное HTML-сообщение
@@ -925,6 +937,7 @@ def _format_subscriber_message(
             category=category,
             bot_username=bot_username,
             publisher_channel_link=publisher_channel_link,
+            publisher_channel_title=publisher_channel_title,
         )
         return urgent + '\n\n<i>Чтобы отписаться, нажмите /unsubscribe</i>'
 

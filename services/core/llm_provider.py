@@ -153,7 +153,7 @@ class OllamaProvider(LLMProvider):
         self._request_timeout = request_timeout
 
         # Circuit breaker для защиты от каскадных сбоев
-        from services.core.circuit_breaker import CircuitBreaker
+        from services.core.circuit_breaker import CircuitBreaker, get_circuit_breaker_manager
         self._circuit_breaker = CircuitBreaker(
             name=f"ollama:{base_url}",
             failure_threshold=failure_threshold,
@@ -161,6 +161,7 @@ class OllamaProvider(LLMProvider):
             timeout=timeout,
             expected_exceptions=(Exception,),  # Любые ошибки считаем проблемами
         )
+        get_circuit_breaker_manager().add(self._circuit_breaker)
 
     @property
     def name(self) -> str:
@@ -331,7 +332,7 @@ class OpenAIProvider(LLMProvider):
         self._stats = ProviderStats()
 
         # Circuit breaker
-        from services.core.circuit_breaker import CircuitBreaker
+        from services.core.circuit_breaker import CircuitBreaker, get_circuit_breaker_manager
         self._circuit_breaker = CircuitBreaker(
             name=f"openai:{base_url or 'api.openai.com'}",
             failure_threshold=failure_threshold,
@@ -339,6 +340,7 @@ class OpenAIProvider(LLMProvider):
             timeout=timeout,
             expected_exceptions=(Exception,),
         )
+        get_circuit_breaker_manager().add(self._circuit_breaker)
 
     @property
     def name(self) -> str:
@@ -466,7 +468,7 @@ class AnthropicProvider(LLMProvider):
         self._stats = ProviderStats()
 
         # Circuit breaker
-        from services.core.circuit_breaker import CircuitBreaker
+        from services.core.circuit_breaker import CircuitBreaker, get_circuit_breaker_manager
         self._circuit_breaker = CircuitBreaker(
             name=f"anthropic:{default_model}",
             failure_threshold=failure_threshold,
@@ -474,6 +476,7 @@ class AnthropicProvider(LLMProvider):
             timeout=timeout,
             expected_exceptions=(Exception,),
         )
+        get_circuit_breaker_manager().add(self._circuit_breaker)
 
     @property
     def name(self) -> str:

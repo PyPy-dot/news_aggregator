@@ -1,0 +1,74 @@
+<!-- ================================================================== -->
+<!-- Дерево элементов (параметризовано)                                  -->
+<!-- Включается из _step-list (tp='', step='list') и                     -->
+<!-- _step-article (tp='a-', step='article').                            -->
+<!-- ================================================================== -->
+<div class="px-4 py-2 border-b border-gray-100 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 flex-1 min-w-0">
+        <i class="fas fa-sitemap text-purple-500 text-sm flex-shrink-0"></i>
+        <span class="text-xs text-gray-500 truncate hidden sm:block">
+            {% if step == 'list' %}Наведите на узел — похожие подсветятся. Клик → закрепите как селектор. ПКМ — меню.{% else %}Дерево страницы статьи. Клик → закрепите как селектор. ПКМ — меню.{% endif %}
+        </span>
+    </div>
+    <div class="flex items-center gap-1 flex-shrink-0">
+        <span id="{{ tp }}tree-search-count" class="text-[10px] text-gray-400 hidden"></span>
+        <div class="relative">
+            <i class="fas fa-search absolute left-2 top-1/2 -translate-y-1/2 text-gray-300 text-[10px]"></i>
+            <input type="text" id="{{ tp }}tree-search"
+                   class="pl-5 pr-4 py-1 border border-gray-200 rounded text-[11px] w-36 focus:ring-1 focus:ring-blue-400 bg-gray-50 focus:bg-white"
+                   placeholder="Поиск в дереве...">
+            <button id="{{ tp }}tree-search-clear" onclick="clearTreeSearch('{{ tp }}')"
+                    class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500 hidden text-[10px]">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <button onclick="expandAllTree('{{ tp }}')" title="Развернуть всё" class="p-1.5 text-gray-400 hover:text-blue-500 rounded">
+            <i class="fas fa-expand-alt text-xs"></i>
+        </button>
+        <button onclick="collapseAllTree('{{ tp }}')" title="Свернуть всё" class="p-1.5 text-gray-400 hover:text-blue-500 rounded">
+            <i class="fas fa-compress-alt text-xs"></i>
+        </button>
+    </div>
+</div>
+<div class="grid grid-cols-12 flex-1">
+    <div id="{{ tp }}dom-tree" class="col-span-7 tree-scroll overflow-auto p-3 text-xs font-mono border-r border-gray-100"
+         style="min-height: 50vh;" data-tree-source="{{ step }}">
+        <div class="text-center text-gray-400 py-12">
+            <i class="fas fa-sitemap text-3xl mb-3 block"></i>
+            <p>{% if step == 'list' %}Дерево появится после загрузки страницы{% else %}Дерево появится после «Анализ статьи»{% endif %}</p>
+        </div>
+    </div>
+    <div class="col-span-5 overflow-auto p-4" id="{{ tp }}element-preview">
+        <div class="text-center text-gray-400 py-6">
+            <i class="fas fa-mouse-pointer text-2xl mb-2 block"></i>
+            <p class="text-xs">Кликните на узел в дереве</p>
+        </div>
+        <div id="{{ tp }}preview-content"></div>
+        <div id="{{ tp }}quick-assign" class="hidden mt-3 px-2 py-2 border-t border-gray-100">
+            <p class="text-[10px] text-gray-400 mb-1">Использовать как:</p>
+            <div class="flex flex-wrap gap-1">
+                {% if step == 'list' %}
+                    {% for field in ['article', 'title', 'link', 'description', 'date', 'author', 'image'] %}
+                    <button onclick="assignToSelector('{{ field }}')"
+                            class="px-2 py-0.5 bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-600 rounded text-[10px] transition-colors">
+                        {{ field }}
+                    </button>
+                    {% endfor %}
+                {% else %}
+                    {% for field in ['article_container', 'article_title', 'article_content', 'article_date', 'article_author'] %}
+                    <button onclick="assignToSelector('{{ field }}')"
+                            class="px-2 py-0.5 bg-purple-50 hover:bg-purple-100 text-purple-600 hover:text-purple-700 rounded text-[10px] transition-colors">
+                        {{ field.replace('article_', '') }}
+                    </button>
+                    {% endfor %}
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Контекстное меню (единое, только один экземпляр) -->
+{% if tp == '' %}
+<div id="dom-context-menu"
+     class="fixed hidden bg-white border border-gray-200 rounded-xl shadow-2xl z-[70] py-1 overflow-hidden">
+</div>
+{% endif %}

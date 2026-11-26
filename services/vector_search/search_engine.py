@@ -346,7 +346,7 @@ class VectorSearchEngine:
         if limit is None:
             limit = _get_settings().vector_search_posts_limit
         if min_score is None:
-            min_score = 0.6
+            min_score = _get_settings().vector_search_min_score_posts
 
         # Создаём ключ кэша
         cache_key = self._make_cache_key(
@@ -401,7 +401,7 @@ class VectorSearchEngine:
         if limit is None:
             limit = 5
         if min_score is None:
-            min_score = 0.5
+            min_score = _get_settings().vector_search_min_score_news
 
         # Создаём ключ кэша
         cache_key = self._make_cache_key(

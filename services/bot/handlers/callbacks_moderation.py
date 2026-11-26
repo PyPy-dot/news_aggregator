@@ -114,14 +114,44 @@ async def approve_post_callback(callback: CallbackQuery):
 
         published_count = 0
 
+        # Формируем текст срочной новости с оформлением
+        bot_instance = await get_bot_instance_async(wait=True, timeout=10.0)
+        bot_username = ''
+        if bot_instance:
+            me = await bot_instance.get_me()
+            bot_username = me.username or ''
+
+        from services.telegram.notification import format_urgent_news_html
+
+        channel_title = ''
+        if post.channel:
+            channel_title = post.channel.name or post.channel.username or ''
+
+        # Получаем ссылку и название первого matching канала для подписчиков
+        first_publisher_link = ''
+        first_publisher_title = ''
+        if matching_publishers:
+            pub = matching_publishers[0]
+            if hasattr(pub, 'channel_username') and pub.channel_username:
+                first_publisher_link = f't.me/{pub.channel_username}'
+            first_publisher_title = pub.title
+
+        # Единый формат срочной новости (с подписчиком — ссылка на первый канал)
+        urgent_message = format_urgent_news_html(
+            text=post.text,
+            urgency=post.urgency,
+            category=post.category,
+            bot_username=bot_username,
+            publisher_channel_link=first_publisher_link,
+            publisher_channel_title=first_publisher_title,
+        )
+
         if matching_publishers:
             logger.info(
                 f"📢 Публикация новости ID={post_id} категории '{post.category}' "
                 f"в {len(matching_publishers)} канал(а/ов):"
             )
 
-            # Получаем бота для публикации (с ожиданием готовности)
-            bot_instance = await get_bot_instance_async(wait=True, timeout=10.0)
             if not bot_instance:
                 logger.error("❌ Бот не инициализирован. Публикация отменена.")
                 return
@@ -129,10 +159,25 @@ async def approve_post_callback(callback: CallbackQuery):
 
             for pub in matching_publishers:
                 try:
-                    # Реальная публикация в канал через aiogram
+                    # Получаем ссылку на этот конкретный канал
+                    pub_link = ''
+                    if hasattr(pub, 'channel_username') and pub.channel_username:
+                        pub_link = f't.me/{pub.channel_username}'
+
+                    # Формируем текст со ссылкой на этот канал
+                    pub_message = format_urgent_news_html(
+                        text=post.text,
+                        urgency=post.urgency,
+                        category=post.category,
+                        bot_username=bot_username,
+                        publisher_channel_link=pub_link,
+                        publisher_channel_title=pub.title,
+                    )
+
+                    # Публикация в канал с оформлением срочной новости
                     published = await publisher_service.publish_to_channel(
                         channel_id=pub.channel_id,
-                        text=post.text
+                        text=pub_message
                     )
 
                     if published:
@@ -157,13 +202,16 @@ async def approve_post_callback(callback: CallbackQuery):
 
         await session.commit()
 
-        # Отправка подписчикам
+        # Отправка подписчикам с оформлением срочной новости
         await _notify_subscribers(
-            text=post.text,
+            text=urgent_message,
             category=post.category,
             tags=json.loads(post.tags or '[]') if post.tags else [],
             news_id=post_id,
             urgency=post.urgency,
+            bot_username=bot_username,
+            publisher_channel_link=first_publisher_link,
+            publisher_channel_title=first_publisher_title,
         )
 
         await callback.answer(
@@ -325,6 +373,15 @@ async def approve_news_callback(callback: CallbackQuery):
             news.published_at = datetime.now(timezone.utc)
         await session.commit()
 
+        # Получаем ссылку на первый канал для подписчиков
+        first_pub_link = ''
+        first_pub_title = ''
+        if matching_publishers:
+            pub = matching_publishers[0]
+            if hasattr(pub, 'channel_username') and pub.channel_username:
+                first_pub_link = f't.me/{pub.channel_username}'
+            first_pub_title = pub.title
+
         # Отправка подписчикам (плановая новость, urgency=1)
         await _notify_subscribers(
             text=news.text,
@@ -332,6 +389,8 @@ async def approve_news_callback(callback: CallbackQuery):
             tags=json.loads(news.tags or '[]'),
             news_id=news_id,
             urgency=1,
+            publisher_channel_link=first_pub_link,
+            publisher_channel_title=first_pub_title,
         )
 
         await callback.answer(
@@ -453,25 +512,21 @@ async def edit_news_callback(callback: CallbackQuery, state: FSMContext):
 # Вспомогательные функции
 # =============================================================================
 
-async def _notify_subscribers(text: str, category: str, tags: list, news_id: int, urgency: int = 1):
+async def _notify_subscribers(text: str, category: str, tags: list, news_id: int, urgency: int = 1, bot_username: str = '', publisher_channel_link: str = '', publisher_channel_title: str = ''):
     """
     Отправить новость подписчикам.
 
     Args:
         urgency: Срочность (1-5, >=4 — срочная новость)
+        bot_username: Username бота для ссылки
+        publisher_channel_link: Ссылка на канал
+        publisher_channel_title: Название канала
     """
     try:
         from services.telegram.notification import NotificationService
-        from services.bot.bot import get_bot_instance_async
 
-        # Получаем бота из глобальной ссылки (с ожиданием готовности)
-        bot = await get_bot_instance_async(wait=True, timeout=10.0)
-        if not bot:
-            logger.error("❌ Бот не инициализирован. Уведомление отменено.")
-            return
-
-        # Создаём NotificationService с ботом
-        notification_service = NotificationService(bot=bot)
+        # Singleton подхватит бот автоматически
+        notification_service = NotificationService()
 
         sent_count = await notification_service.notify_subscribers(
             news_text=text,
@@ -479,6 +534,9 @@ async def _notify_subscribers(text: str, category: str, tags: list, news_id: int
             tags=tags,
             news_id=news_id,
             urgency=urgency,
+            bot_username=bot_username,
+            publisher_channel_link=publisher_channel_link,
+            publisher_channel_title=publisher_channel_title,
         )
 
         if sent_count > 0:

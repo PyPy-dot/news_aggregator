@@ -2,19 +2,23 @@
 Auto Reindex Service — автоматическая переиндексация векторного поиска.
 
 Особенности:
-- Триггеры на добавление/обновление событий
-- Фоновая переиндексация
-- LRU-кэш для эмбеддингов
+- Фоновый воркер с очередью на переиндексацию
+- LRU-кэш для эмбеддингов (избегает повторных вычислений)
+- Одинокий VectorSearchEngine — модель грузится один раз
+- Полная переиндексация из БД (posts, rss_news, web_news, generated_news, events)
 - Метрики переиндексации
 """
 
-import logging
+import json
 import asyncio
-from typing import Optional, Set
+from typing import Optional
 from datetime import datetime
 from collections import OrderedDict
 
-logger = logging.getLogger(__name__)
+from services.logging_config import get_logger
+from services.vector_search.search_engine import VectorSearchEngine
+
+logger = get_logger(__name__)
 
 
 class ReindexStats:
@@ -148,6 +152,9 @@ class AutoReindexService:
         # ID уже добавленных в очередь (для дедупликации)
         self._pending_ids: Set[str] = set()
 
+        # Единый экземпляр поискового движка — загружает модель один раз
+        self._search_engine: Optional[VectorSearchEngine] = None
+
         logger.info("🔄 AutoReindexService инициализирован")
 
     async def start(self):
@@ -242,36 +249,59 @@ class AutoReindexService:
 
     async def _reindex_item(self, item_type: str, item_id: int, data: dict):
         """
-        Переиндексировать элемент.
+        Переиндексировать элемент — записать в ChromaDB.
+
+        Использует единый VectorSearchEngine (один экземпляр = одна загруженная модель).
 
         Args:
             item_type: Тип элемента
             item_id: ID элемента
             data: Данные для индексации
         """
+        # Ленивая инициализация search_engine (загружает модель один раз)
+        if self._search_engine is None:
+            self._search_engine = VectorSearchEngine()
+            logger.info("🔍 VectorSearchEngine создан для AutoReindexService")
 
-        # Получаем текст для индексации
         text = self._extract_text(item_type, data)
         if not text:
             logger.warning(f"⚠️ Нет текста для индексации {item_type} ID={item_id}")
             return
 
-        # Проверяем кэш эмбеддингов
-        import hashlib
-        text_hash = hashlib.sha256(text.encode('utf-8')).hexdigest()
+        if item_type == 'event':
+            context = data.get('context_data', '{}')
+            if isinstance(context, str):
+                try:
+                    context = json.loads(context)
+                except (json.JSONDecodeError, TypeError):
+                    context = {}
+            await self._search_engine.add_event(
+                id=f"event_{item_id}",
+                text=json.dumps(context, ensure_ascii=False),
+                event_category=data.get('event_category', ''),
+                post_id=data.get('post_id', 0),
+                tags=data.get('tags'),
+            )
 
-        embedding = self.embedding_cache.get(text_hash)
-        if embedding:
-            self.stats.cache_hits += 1
-            logger.debug(f"🔄 Эмбеддинг из кэша для {item_type} ID={item_id}")
+        elif item_type == 'post':
+            await self._search_engine.add_post(
+                id=f"post_{item_id}",
+                text=text,
+                channel_id=data.get('channel_id', 0),
+                category=data.get('category', ''),
+                urgency=data.get('urgency'),
+            )
+
+        elif item_type == 'news':
+            await self._search_engine.add_news(
+                id=f"news_{item_id}",
+                text=text,
+                category=data.get('category', ''),
+                tags=data.get('tags'),
+            )
+
         else:
-            self.stats.cache_misses += 1
-            # Эмбеддинг будет вычислен в search_engine
-
-        # Добавляем в векторный индекс
-        # (детали зависят от типа элемента)
-        # Здесь должна быть интеграция с VectorSearchService
-        logger.debug(f"📝 Индексация {item_type} ID={item_id} в векторном поиске")
+            logger.warning(f"⚠️ Неизвестный тип {item_type} для индексации ID={item_id}")
 
     def _extract_text(self, item_type: str, data: dict) -> str:
         """
@@ -285,23 +315,36 @@ class AutoReindexService:
             Текст для индексации
         """
         if item_type == 'event':
-            # Для событий берём контекст
             context = data.get('context_data', {})
+            if isinstance(context, str):
+                try:
+                    context = json.loads(context)
+                except (json.JSONDecodeError, TypeError):
+                    context = {}
             if isinstance(context, dict):
                 return ' '.join(str(v) for v in context.values())
             return str(context)
 
         elif item_type == 'post':
-            # Для постов берём текст
             return data.get('text', data.get('description', ''))
 
         elif item_type == 'news':
-            # Для новостей берём заголовок и текст
             title = data.get('title', '')
             text = data.get('text', '')
-            return f"{title} {text}"
+            return f"{title} {text}".strip()
 
         return ''
+
+    def _parse_json_field(self, value: Optional[str]) -> list:
+        """Спарсить JSON-поле (теги)."""
+        if not value:
+            return []
+        if isinstance(value, list):
+            return value
+        try:
+            return json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return []
 
     def get_stats(self) -> dict:
         """Получить статистику переиндексации."""
@@ -312,58 +355,63 @@ class AutoReindexService:
             "pending_ids": len(self._pending_ids),
         }
 
-    async def force_reindex_all(
-        self,
-        events: list,
-        posts: list,
-        news: list,
-    ) -> dict:
+    async def force_reindex_all(self) -> dict:
         """
-        Принудительная переиндексация всех элементов.
+        Принудительная переиндексация всех данных из БД.
 
-        Args:
-            events: Список событий
-            posts: Список постов
-            news: Список новостей
+        Собирает все записи из posts, rss_news, web_news, generated_news, events
+        и переиндексирует через ChromaDB upsert.
 
         Returns:
             Статистика переиндексации
         """
-        logger.info("🔄 Запуск полной переиндексации...")
+        logger.info("🔄 Запуск полной переиндексации из БД...")
         start_time = datetime.now()
+
+        # Собираем данные из БД
+        events_list, posts_list, news_list = await self._load_data_from_db()
+
+        total = len(events_list) + len(posts_list) + len(news_list)
+        logger.info(
+            f"📊 Загружено для переиндексации: "
+            f"{len(events_list)} событий, {len(posts_list)} постов, {len(news_list)} новостей "
+            f"(всего {total})"
+        )
+
+        # Очищаем существующие коллекции перед переиндексацией
+        await self._clear_collections()
+
+        # Индексируем напрямую (без очереди — быстрее для batch)
+        if self._search_engine is None:
+            self._search_engine = VectorSearchEngine()
+            logger.info("🔍 VectorSearchEngine создан для полной переиндексации")
 
         success_count = 0
         error_count = 0
 
-        # Переиндексация событий
-        for event in events:
+        for event in events_list:
             try:
-                await self.schedule_reindex('event', event['id'], event)
+                await self._reindex_item('event', event['id'], event)
                 success_count += 1
             except Exception as e:
                 error_count += 1
-                logger.error(f"❌ Ошибка переиндексации события: {e}")
+                logger.error(f"❌ Ошибка индексации события {event['id']}: {e}")
 
-        # Переиндексация постов
-        for post in posts:
+        for post in posts_list:
             try:
-                await self.schedule_reindex('post', post['id'], post)
+                await self._reindex_item('post', post['id'], post)
                 success_count += 1
             except Exception as e:
                 error_count += 1
-                logger.error(f"❌ Ошибка переиндексации поста: {e}")
+                logger.error(f"❌ Ошибка индексации поста {post['id']}: {e}")
 
-        # Переиндексация новостей
-        for news_item in news:
+        for news_item in news_list:
             try:
-                await self.schedule_reindex('news', news_item['id'], news_item)
+                await self._reindex_item('news', news_item['id'], news_item)
                 success_count += 1
             except Exception as e:
                 error_count += 1
-                logger.error(f"❌ Ошибка переиндексации новости: {e}")
-
-        # Ждём завершения очереди
-        await self._reindex_queue.join()
+                logger.error(f"❌ Ошибка индексации новости {news_item['id']}: {e}")
 
         duration = (datetime.now() - start_time).total_seconds()
         logger.info(
@@ -371,11 +419,115 @@ class AutoReindexService:
             f"{success_count} успешно, {error_count} ошибок (за {duration:.2f}с)"
         )
 
+        # Логируем статистику
+        if self._search_engine:
+            self._search_engine.log_stats()
+
         return {
             "success_count": success_count,
             "error_count": error_count,
+            "total": total,
             "duration_seconds": round(duration, 2),
         }
+
+    async def _load_data_from_db(self) -> tuple[list, list, list]:
+        """Загрузить данные для индексации из всех таблиц."""
+        from services.database import get_database_service
+        from sqlalchemy import select
+        from database.models import (
+            TelegramPost, GeneratedNews, EventContext, RSSNews, WebNews,
+        )
+
+        db_service = get_database_service()
+        events_list = []
+        posts_list = []
+        news_list = []
+
+        async with db_service.session_context() as session:
+            # 1. События
+            result = await session.execute(select(EventContext))
+            for row in result.scalars().all():
+                events_list.append({
+                    'id': row.id,
+                    'post_id': row.post_id or 0,
+                    'context_data': row.context_data or '{}',
+                    'event_category': row.event_category or '',
+                    'tags': self._parse_json_field(row.tags),
+                })
+
+            # 2. Посты (Telegram)
+            result = await session.execute(select(TelegramPost))
+            for row in result.scalars().all():
+                posts_list.append({
+                    'id': row.id,
+                    'text': row.text or '',
+                    'channel_id': row.channel_id or 0,
+                    'category': row.category or '',
+                    'urgency': self._parse_urgency(row.urgency),
+                })
+
+            # 3. RSS новости → в posts коллекцию
+            result = await session.execute(select(RSSNews))
+            for row in result.scalars().all():
+                text = f"{row.title} {row.description} {row.content}".strip() if row.title else (row.content or '')
+                if text:
+                    posts_list.append({
+                        'id': row.id,
+                        'text': text,
+                        'channel_id': row.source_id or 0,
+                        'category': row.category or '',
+                        'urgency': row.urgency,
+                    })
+
+            # 4. Web новости → в posts коллекцию
+            result = await session.execute(select(WebNews))
+            for row in result.scalars().all():
+                text = f"{row.title} {row.description} {row.content}".strip() if row.title else (row.content or '')
+                if text:
+                    posts_list.append({
+                        'id': row.id,
+                        'text': text,
+                        'channel_id': row.source_id or 0,
+                        'category': row.category or '',
+                        'urgency': row.urgency,
+                    })
+
+            # 5. Сгенерированные новости → в news коллекцию
+            result = await session.execute(select(GeneratedNews))
+            for row in result.scalars().all():
+                news_list.append({
+                    'id': row.id,
+                    'text': row.text or '',
+                    'category': row.category or '',
+                    'tags': self._parse_json_field(row.tags),
+                })
+
+        return events_list, posts_list, news_list
+
+    def _parse_urgency(self, value) -> Optional[int]:
+        """Спарсить urgency (в БД может быть строкой)."""
+        if value is None:
+            return None
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            return None
+
+    async def _clear_collections(self) -> None:
+        """Очистить все коллекции ChromaDB перед полной переиндексацией."""
+        try:
+            if self._search_engine:
+                from services.vector_search.chroma_client import (
+                    COLLECTION_EVENTS, COLLECTION_NEWS, COLLECTION_POSTS,
+                )
+                for col_name in (COLLECTION_EVENTS, COLLECTION_NEWS, COLLECTION_POSTS):
+                    col = self._search_engine.vector_store.get_collection(col_name)
+                    count = col.count()
+                    if count > 0:
+                        col.delete(where=None)  # Удаляет все
+                        logger.info(f"🗑️ Очищена коллекция '{col_name}' ({count} записей)")
+        except Exception as e:
+            logger.warning(f"⚠️ Не удалось очистить коллекции: {e}")
 
 
 # Глобальный экземпляр (singleton)

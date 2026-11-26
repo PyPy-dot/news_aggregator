@@ -5,7 +5,7 @@
 import logging
 import time
 import asyncio
-from typing import Optional, Callable, Any
+from typing import Optional, Callable, Any, Tuple
 from contextlib import asynccontextmanager
 from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.exceptions import TelegramNetworkError, TelegramAPIError
@@ -13,6 +13,127 @@ from database import RepositoryFactory
 from services.database import get_database_service
 
 logger = logging.getLogger(__name__)
+
+
+async def get_channel_info(
+    channel_id: int,
+    username: Optional[str] = None,
+    title: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Получить название и описание канала через каскад источников.
+
+    Порядок попыток:
+      1. aiogram bot.get_chat('@username') — для публичных каналов
+      2. aiogram bot.get_chat(channel_id) — если бот участник
+      3. aiogram bot.get_chat(title) — обходной поиск по названию
+      4. Telethon ListenerBot (GetFullChannelRequest) — через UserBot
+
+    Args:
+        channel_id: Telegram ID канала (отрицательный, например -100...)
+        username: username канала из ChatShared (без @)
+        title: название канала из ChatShared
+
+    Returns:
+        (title, description) — оба могут быть None, если ни один источник не сработал
+    """
+    bot = None
+    try:
+        from services.bot.bot import get_bot_instance_async
+
+        bot = await get_bot_instance_async(wait=False, timeout=5.0)
+    except Exception:
+        bot = None
+
+    if not bot:
+        logger.warning(f"Канал {channel_id}: бот не запущен, не могу получить описание")
+        return None, None
+
+    # 1-я попытка: по @username (работает для публичных каналов без участия бота)
+    if username:
+        try:
+            chat_id = f"@{username}" if not username.startswith('@') else username
+            chat = await bot.get_chat(chat_id=chat_id)
+            ch_title = chat.title
+            description = chat.description
+            logger.info(f"✅ Канал {channel_id}: описание получено по @{username}")
+            return ch_title, description
+        except Exception as e:
+            logger.debug(f"bot.get_chat(@{username}) ошибка: {type(e).__name__}: {e}")
+
+    # 2-я попытка: по numeric ID (работает если бот участник)
+    try:
+        chat = await bot.get_chat(chat_id=channel_id)
+        ch_title = chat.title
+        description = chat.description
+        logger.info(f"✅ Канал {channel_id}: описание получено через aiogram bot")
+        return ch_title, description
+    except Exception as e:
+        error_msg = str(e).lower()
+        if 'chat not found' in error_msg or 'not_found' in error_msg:
+            logger.debug(f"bot.get_chat({channel_id}) — chat not found (бот не участник)")
+        else:
+            logger.warning(f"bot.get_chat({channel_id}) ошибка: {type(e).__name__}: {e}")
+
+    # 3-я попытка: поиск по названию (обходной путь через Telegram API)
+    if title:
+        try:
+            chat = await bot.get_chat(chat_id=title)
+            ch_title = chat.title or title
+            description = chat.description
+            logger.info(f"✅ Канал {channel_id}: описание получено по названию")
+            return ch_title, description
+        except Exception as e:
+            logger.debug(f"bot.get_chat('{title}') ошибка: {type(e).__name__}: {e}")
+
+    # 4-я попытка: Telethon ListenerBot с GetFullChannelRequest
+    try:
+        from telethon.tl.functions.channels import GetFullChannelRequest
+        from telethon.tl.types import InputChannel
+
+        from services.service_manager import get_service_manager
+
+        sm = get_service_manager()
+        listener = sm._get_service("listener")
+        if listener and listener.client and listener.client.is_connected():
+            client = listener.client
+
+            entity = await client.get_entity(channel_id)
+            entity_title = getattr(entity, 'title', None) or getattr(entity, 'first_name', None) or title or str(channel_id)
+            entity_about = getattr(entity, 'about', None)
+
+            # GetFullChannelRequest — описание канала из полного объекта
+            try:
+                input_channel = InputChannel(
+                    channel_id=getattr(entity, 'id', 0),
+                    access_hash=getattr(entity, 'access_hash', 0),
+                )
+                full = await client(GetFullChannelRequest(input_channel))
+                full_about = getattr(full.full_chat, 'about', None)
+                if full_about:
+                    logger.info(f"✅ Канал {channel_id}: описание получено через Telethon GetFullChannel")
+                    return entity_title, full_about
+            except Exception as fe:
+                logger.debug(f"GetFullChannelRequest не сработал: {type(fe).__name__}: {fe}")
+
+            if entity_about:
+                logger.info(f"✅ Канал {channel_id}: описание получено через Telethon entity")
+                return entity_title, entity_about
+            else:
+                logger.info(f"Канал {channel_id} ({entity_title}): описание отсутствует в Telegram")
+                return entity_title, ''
+        else:
+            logger.warning(f"Канал {channel_id}: Telethon ListenerBot не запущен")
+    except Exception as e:
+        error_msg = str(e).lower()
+        if 'chat not found' in error_msg or 'channels.chat_not_found' in error_msg:
+            logger.warning(f"Telethon не нашёл канал {channel_id}")
+        else:
+            logger.warning(f"Telethon ошибка для канала {channel_id}: {type(e).__name__}: {e}")
+
+    logger.warning(f"Канал {channel_id}: не удалось получить описание ни через один источник")
+    return None, None
+
 
 # Кэш для хранения времени последнего показа рекламы пользователю
 # Формат: {user_id: timestamp}

@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% set active_page = 'web' %}
+{# Cache-busting: версия для принудительной перезагрузки статических файлов #}
+{% set js_version = "20260909h" %}
+
+{% block title %}News Aggregator — Web парсинг{% endblock %}
+{% block page_title %}<h2 class="text-2xl font-bold text-gray-800">Web парсинг</h2>{% endblock %}
+{% block page_subtitle %}<p class="text-sm text-gray-500 mt-1">Визуальный редактор парсера для статических сайтов</p>{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="/static/css/web-parser.css?v={{ js_version }}">
+{% endblock %}
+
+{% block content %}
+    {% include "components/web/_url-bar.html" %}
+    {% include "components/web/_sources-panel.html" %}
+
+    <!-- ================================================================== -->
+    <!-- Степпер workflow (постоянно виден)                                  -->
+    <!-- ================================================================== -->
+    <div id="workflow-stepper" class="bg-white rounded-xl shadow-sm px-5 py-3 mb-3">
+        <div class="flex items-center">
+            <div id="ws-step-1" class="ws-step group flex items-center flex-1" onclick="switchStep(1)"
+                 data-step="1" data-status="idle">
+                <div class="ws-dot flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-400 text-sm font-bold flex-shrink-0 transition-colors">1</div>
+                <div class="ml-2.5 min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="ws-step-title text-xs font-semibold text-gray-700">Лента</span>
+                        <span class="ws-step-tag text-[9px] font-medium bg-gray-100 text-gray-500 px-1 py-0.5 rounded">обязат.</span>
+                    </div>
+                    <div class="ws-step-status text-[10px] text-gray-400">Загрузите страницу</div>
+                </div>
+            </div>
+            <div class="ws-line w-8 h-0.5 bg-gray-200 mx-1 flex-shrink-0"></div>
+            <div id="ws-step-2" class="ws-step group flex items-center flex-1" onclick="switchStep(2)"
+                 data-step="2" data-status="idle">
+                <div class="ws-dot flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-400 text-sm font-bold flex-shrink-0 transition-colors">2</div>
+                <div class="ml-2.5 min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="ws-step-title text-xs font-semibold text-gray-700">Статья</span>
+                        <span class="ws-step-tag text-[9px] font-medium bg-gray-100 text-gray-500 px-1 py-0.5 rounded">опц.</span>
+                    </div>
+                    <div class="ws-step-status text-[10px] text-gray-400">Полный текст, автор</div>
+                </div>
+            </div>
+            <div class="ws-line w-8 h-0.5 bg-gray-200 mx-1 flex-shrink-0"></div>
+            <div id="ws-step-3" class="ws-step group flex items-center flex-1" onclick="switchStep(3)"
+                 data-step="3" data-status="idle">
+                <div class="ws-dot flex items-center justify-center w-8 h-8 rounded-full bg-gray-100 text-gray-400 text-sm font-bold flex-shrink-0 transition-colors">3</div>
+                <div class="ml-2.5 min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="ws-step-title text-xs font-semibold text-gray-700">Публикация</span>
+                        <span class="ws-step-tag text-[9px] font-medium bg-gray-100 text-gray-500 px-1 py-0.5 rounded">обязат.</span>
+                    </div>
+                    <div class="ws-step-status text-[10px] text-gray-400">Сохранить источник</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- Результат проверки/теста (плашка)                                  -->
+    <!-- ================================================================== -->
+    <div id="result-block" class="hidden rounded-xl px-4 py-2.5 mb-3 text-sm flex items-start gap-2"></div>
+
+    <!-- ================================================================== -->
+    <!-- Рабочая область — режимы шагов                                     -->
+    <!-- ================================================================== -->
+    <div id="editor-area" class="hidden">
+        <div id="step-list" class="editor-step">
+            {% include "components/web/_step-list.html" %}
+        </div>
+        <div id="step-article" class="editor-step hidden">
+            {% include "components/web/_step-article.html" %}
+        </div>
+        <div id="step-publish" class="editor-step hidden">
+            {% include "components/web/_step-publish.html" %}
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- Sticky-стек действий                                              -->
+    <!-- ================================================================== -->
+    <div id="action-bar" class="sticky bottom-0 bg-white rounded-t-xl shadow-[0_-2px_10px_rgba(0,0,0,0.06)] border-t border-gray-200 px-4 py-3 flex items-center justify-between gap-2 mt-3">
+        <div class="flex items-center gap-2">
+            <span id="action-output" class="text-xs text-gray-500 min-h-[16px]"></span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="btn-back" onclick="stepBack()"
+                    class="px-3 py-2 border border-gray-300 text-gray-600 text-xs rounded-lg hover:bg-gray-100 font-medium hidden">
+                <i class="fas fa-arrow-left mr-1"></i>Назад
+            </button>
+            <button id="btn-validate" onclick="validateCurrentSelectors()"
+                    class="px-3 py-2 bg-purple-500 text-white text-xs rounded-lg hover:bg-purple-600 font-medium"
+                    title="Селекторы находят элементы? (быстро, 1 запрос)">
+                <i class="fas fa-vial mr-1"></i>Проверить
+            </button>
+            <button id="btn-test" onclick="runTestParse()"
+                    class="px-3 py-2 bg-gray-100 text-gray-700 text-xs rounded-lg hover:bg-gray-200 font-medium"
+                    title="Полный парсинг как в production (с пагинацией и фильтрами)">
+                <i class="fas fa-flask mr-1"></i>Тест
+            </button>
+            <button id="btn-next" onclick="stepNext()"
+                    class="px-4 py-2 bg-blue-500 text-white text-xs rounded-lg hover:bg-blue-600 font-medium">
+                <i class="fas fa-arrow-right mr-1"></i>Далее
+            </button>
+            <button id="btn-save" onclick="doSaveSource()"
+                    class="px-4 py-2 bg-green-500 text-white text-xs rounded-lg hover:bg-green-600 font-medium hidden">
+                <i class="fas fa-save mr-1"></i>Сохранить
+            </button>
+        </div>
+    </div>
+
+    {% include "components/web/_empty-state.html" %}
+    {% include "components/web/_save-modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/web/state.js?v={{ js_version }}"></script>
+<script src="/static/js/web/helpers.js?v={{ js_version }}"></script>
+<script src="/static/js/web/api.js?v={{ js_version }}"></script>
+<script src="/static/js/web/tree.js?v={{ js_version }}"></script>
+<script src="/static/js/web/cards.js?v={{ js_version }}"></script>
+<script src="/static/js/web/workflow.js?v={{ js_version }}"></script>
+<script src="/static/js/web/article.js?v={{ js_version }}"></script>
+<script src="/static/js/web/sources.js?v={{ js_version }}"></script>
+<script>
+    // Инициализация progress-обновлений на вводе селекторов
+    document.addEventListener('input', (e) => {
+        if (e.target && e.target.id && e.target.id.startsWith('sel-')) {
+            if (typeof updateProgress === 'function') updateProgress();
+        }
+    });
+</script>
+{% endblock %}

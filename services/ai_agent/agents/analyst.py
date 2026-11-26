@@ -111,7 +111,7 @@ class AnalystAgent(BaseAgent):
         ]) if similar_events else "Нет похожих событий"
 
         posts_str = "\n".join([
-            f"- {p.text[:100]}..." if hasattr(p, 'text') else f"- {p[:100]}..."
+            f"- {(p.text if hasattr(p, 'text') else (p.get('text', '') if isinstance(p, dict) else str(p)))[:100]}..."
             for p in similar_posts[:10]
         ]) if similar_posts else "Нет похожих постов"
 

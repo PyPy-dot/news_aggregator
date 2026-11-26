@@ -57,6 +57,7 @@ class PublisherRepository(BaseRepository):
         title: str,
         description: str = '',
         category: Optional[str] = None,
+        channel_username: Optional[str] = None,
     ) -> Publisher:
         """
         Создать канал публикации.
@@ -66,6 +67,7 @@ class PublisherRepository(BaseRepository):
             title: Название канала
             description: Описание канала
             category: Категория канала
+            channel_username: Username для ссылки (если публичный канал)
 
         Returns:
             Созданный Publisher
@@ -79,6 +81,7 @@ class PublisherRepository(BaseRepository):
         publisher = Publisher(
             channel_id=channel_id,
             title=title,
+            channel_username=channel_username,
             description=description,
             category=category,
             is_active=True,
@@ -97,6 +100,7 @@ class PublisherRepository(BaseRepository):
         title: Optional[str] = None,
         description: Optional[str] = None,
         category: Optional[str] = None,
+        channel_username: Optional[str] = None,
         is_active: Optional[bool] = None,
     ) -> 'Publisher | None':
         """
@@ -111,6 +115,8 @@ class PublisherRepository(BaseRepository):
 
         if title is not None:
             publisher.title = title
+        if channel_username is not None:
+            publisher.channel_username = channel_username
         if description is not None:
             publisher.description = description
         if category is not None:

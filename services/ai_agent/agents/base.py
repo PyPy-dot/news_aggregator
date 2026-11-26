@@ -138,6 +138,7 @@ class BaseAgent:
             Ответ от модели
         """
         from services.core.llm_provider import LLMMessage, LLMProviderError
+        from services.monitoring.metrics import track_llm_request
 
         # Преобразуем сообщения в формат LLMMessage
         messages = [
@@ -146,11 +147,12 @@ class BaseAgent:
         ]
 
         try:
-            response = await self.llm_provider.chat(
-                messages=messages,
-                model=self.model,
-                temperature=0.7,
-            )
+            with track_llm_request(self.__class__.__name__, self.model):
+                response = await self.llm_provider.chat(
+                    messages=messages,
+                    model=self.model,
+                    temperature=0.7,
+                )
 
             # Добавляем ответ в историю
             self.message_list.append({

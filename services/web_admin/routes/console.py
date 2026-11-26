@@ -166,6 +166,8 @@ async def execute_command(request: Request, user: Optional[dict] = Depends(get_o
                 "\x1b[1;36m║\x1b[0m \x1b[33mlist channels\x1b[0m - Каналы                           \x1b[1;36m║\x1b[0m",
                 "\x1b[1;36m║\x1b[0m \x1b[33mlist users\x1b[0m    - Пользователи                     \x1b[1;36m║\x1b[0m",
                 "\x1b[1;36m║\x1b[0m \x1b[33mstats\x1b[0m       - Статистика                         \x1b[1;36m║\x1b[0m",
+                "\x1b[1;36m║\x1b[0m \x1b[33mreindex\x1b[0m     - Переиндексация векторов            \x1b[1;36m║\x1b[0m",
+                "\x1b[1;36m║\x1b[0m \x1b[33mclear-vectors\x1b[0m - Очистка векторов                  \x1b[1;36m║\x1b[0m",
                 "\x1b[1;36m╚══════════════════════════════════════════════════╝\x1b[0m"
             ]
             output = "\n".join(lines)
@@ -233,6 +235,12 @@ async def execute_command(request: Request, user: Optional[dict] = Depends(get_o
         elif cmd == "stats":
             output = await _get_stats()
 
+        elif cmd == "reindex":
+            output = await _run_reindex()
+
+        elif cmd == "clear-vectors":
+            output = await _clear_vector_store()
+
         else:
             output = f"\x1b[31mНеизвестная команда: {cmd}\x1b[0m\nВведите \x1b[33mhelp\x1b[0m для списка команд"
 
@@ -290,6 +298,72 @@ async def _list_users() -> str:
             return output
     except Exception as e:
         return f"\x1b[31mОшибка: {e}\x1b[0m"
+
+
+async def _run_reindex() -> str:
+    """Выполнить полную переиндексацию векторного поиска."""
+    try:
+        from services.vector_search.auto_reindex import get_auto_reindex_service
+        service = get_auto_reindex_service()
+        result = await service.force_reindex_all()
+
+        output = "\x1b[1;36mПолная переиндексация завершена:\x1b[0m\n"
+        output += f"  ✅ Успешно: \x1b[32m{result['success_count']}\x1b[0m\n"
+        output += f"  ❌ Ошибки: \x1b[31m{result['error_count']}\x1b[0m\n"
+        output += f"  📊 Всего: \x1b[33m{result['total']}\x1b[0m\n"
+        output += f"  ⏱️ Время: \x1b[33m{result['duration_seconds']}с\x1b[0m"
+
+        # Статистика коллекций
+        engine = getattr(service, '_search_engine', None)
+        if engine:
+            stats = engine.get_stats()
+            output += f"\n\n  📦 Коллекции: "
+            output += f"events={stats.get('events', 0)}, "
+            output += f"news={stats.get('news', 0)}, "
+            output += f"posts={stats.get('posts', 0)}"
+
+        return output
+    except Exception as e:
+        return f"\x1b[31m❌ Ошибка переиндексации: {e}\x1b[0m"
+
+
+async def _clear_vector_store() -> str:
+    """Очистить все коллекции векторного поиска."""
+    try:
+        result = await _do_clear_vectors()
+        output = "\x1b[1;36mОчистка векторного хранилища:\x1b[0m\n"
+        for name, count in result.items():
+            output += f"  🗑️ \x1b[33m{name}\x1b[0m: {count} записей удалено\n"
+        output += f"\n  ✅ Итого: \x1b[32m{sum(result.values())}\x1b[0m записей"
+        return output
+    except Exception as e:
+        return f"\x1b[31m❌ Ошибка очистки: {e}\x1b[0m"
+
+
+async def _do_clear_vectors() -> dict[str, int]:
+    """Выполнить очистку коллекций ChromaDB. Возвращает {collection_name: deleted_count}."""
+    from services.vector_search.chroma_client import (
+        ChromaVectorStore,
+        COLLECTION_EVENTS,
+        COLLECTION_NEWS,
+        COLLECTION_POSTS,
+    )
+
+    store = ChromaVectorStore()
+    result = {}
+
+    for col_name in (COLLECTION_EVENTS, COLLECTION_NEWS, COLLECTION_POSTS):
+        try:
+            col = store.get_collection(col_name)
+            count = col.count()
+            if count > 0:
+                col.delete(where=None)
+            result[col_name] = count
+        except Exception as e:
+            logger.error(f"Ошибка очистки коллекции '{col_name}': {e}")
+            result[col_name] = 0
+
+    return result
 
 
 async def _get_stats() -> str:
@@ -612,3 +686,55 @@ async def restart_service(service: str, request: Request, user: Optional[dict] =
         logger.error(f"❌ Ошибка рестарта {service}: {result.get('error')}")
 
     return JSONResponse(content=result)
+
+
+@router.post("/api/reindex")
+async def reindex_vector_store(user: Optional[dict] = Depends(get_optional_user)):
+    """
+    Полная переиндексация векторного поиска.
+
+    Собирает все данные из БД (posts, rss_news, web_news, generated_news, events)
+    и переиндексирует в ChromaDB.
+    """
+    try:
+        from services.vector_search.auto_reindex import get_auto_reindex_service
+        service = get_auto_reindex_service()
+        result = await service.force_reindex_all()
+
+        # Добавляем статистику коллекций
+        engine = getattr(service, '_search_engine', None)
+        if engine:
+            result['collections'] = engine.get_stats()
+        else:
+            result['collections'] = {}
+
+        logger.info(f"✅ Переиндексация завершена: {result['success_count']} записей за {result['duration_seconds']}с")
+        return JSONResponse(content={"success": True, **result})
+
+    except Exception as e:
+        logger.error(f"Ошибка переиндексации: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": str(e)}
+        )
+
+
+@router.post("/api/clear-vectors")
+async def clear_vector_store(user: Optional[dict] = Depends(get_optional_user)):
+    """
+    Очистить все коллекции векторного поиска (ChromaDB).
+
+    Удаляет все векторы из коллекций events, news и posts.
+    """
+    try:
+        result = await _do_clear_vectors()
+        total = sum(result.values())
+        logger.info(f"✅ Очистка векторов: удалено {total} записей ({result})")
+        return JSONResponse(content={"success": True, "collections": result, "total": total})
+
+    except Exception as e:
+        logger.error(f"Ошибка очистки векторов: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=500,
+            content={"success": False, "error": str(e)}
+        )

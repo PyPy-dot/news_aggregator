@@ -1,0 +1,43 @@
+<!-- ================================================================== -->
+<!-- Компактная строка селекторов (шаг 1 — лента)                        -->
+<!-- ================================================================== -->
+<div class="bg-white border-b border-gray-100 px-4 py-2">
+    <div class="grid grid-cols-7 gap-2" id="selectors-panel">
+        {% for field in [
+            ('article', 'Container', 'fa-layer-group', 'purple'),
+            ('title', 'Title', 'fa-heading', 'blue'),
+            ('link', 'Link', 'fa-link', 'emerald'),
+            ('description', 'Description', 'fa-align-left', 'green'),
+            ('date', 'Date', 'fa-calendar', 'amber'),
+            ('author', 'Author', 'fa-user', 'gray'),
+            ('image', 'Image', 'fa-image', 'pink'),
+        ] %}
+        <div class="selector-field" data-field="{{ field[0] }}">
+            <label class="text-[10px] font-medium text-gray-500 flex items-center gap-0.5 mb-0.5">
+                <i class="fas {{ field[2] }} text-{{ field[3] }}-400"></i>
+                <span>{{ field[1] }}</span>
+                {% if field[0] in ['article', 'title', 'link'] %}
+                <span class="text-red-400">*</span>
+                {% endif %}
+            </label>
+            <div class="flex items-center gap-0.5">
+                <input type="text" id="sel-{{ field[0] }}"
+                       class="selector-input flex-1 px-2 py-1 border border-gray-200 rounded text-[11px] font-mono bg-gray-50 focus:ring-1 focus:ring-blue-400 focus:bg-white min-w-0"
+                       placeholder="{{ field[0] }}"
+                       onchange="markSelectorChanged('{{ field[0] }}')">
+                <button onclick="switchTabAndAssign('{{ field[0] }}')"
+                        class="p-0.5 text-gray-300 hover:text-blue-500 hover:bg-blue-50 rounded transition-colors flex-shrink-0"
+                        title="Выбрать из дерева">
+                    <i class="fas fa-thumbtack text-[9px]"></i>
+                </button>
+                <button onclick="clearSelector('{{ field[0] }}')"
+                        class="p-0.5 text-gray-300 hover:text-red-400 hidden clear-btn flex-shrink-0"
+                        title="Очистить">
+                    <i class="fas fa-times text-[9px]"></i>
+                </button>
+            </div>
+            <div class="field-hint text-[9px] text-gray-400 mt-0.5 hidden"></div>
+        </div>
+        {% endfor %}
+    </div>
+</div>

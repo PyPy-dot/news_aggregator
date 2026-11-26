@@ -55,6 +55,9 @@ class ServiceManager:
             "scheduler": ServiceState.STOPPED,
         }
 
+        # AutoReindexService — запускается при первом старте любого сервиса
+        self._auto_reindex_started = False
+
         # Время начала работы каждого сервиса (эпоха) — для расчёта uptime
         self._started_at: Dict[str, float] = {
             "bot": 0.0,
@@ -182,6 +185,18 @@ class ServiceManager:
             )
             logger.debug("👁️ Watchdog запущен")
 
+    async def _ensure_auto_reindex(self) -> None:
+        """Запустить AutoReindexService если ещё не запущен."""
+        if self._auto_reindex_started:
+            return
+        try:
+            from services.vector_search.auto_reindex import start_auto_reindex
+            await start_auto_reindex()
+            self._auto_reindex_started = True
+            logger.info("🔄 AutoReindexService запущен (ServiceManager)")
+        except Exception as e:
+            logger.warning(f"⚠️ Не удалось запустить AutoReindexService: {e}")
+
     def _get_service(self, name: str):
         """Получить ссылку на сервис по имени."""
         if name == "bot":
@@ -269,6 +284,9 @@ class ServiceManager:
 
             # Запускаем watchdog при первом запуске любого сервиса
             self._ensure_watchdog()
+
+            # Запускаем AutoReindexService при первом старте
+            await self._ensure_auto_reindex()
 
             try:
                 if service == "scheduler":
@@ -384,6 +402,16 @@ class ServiceManager:
     async def stop_all(self) -> Dict[str, Any]:
         """Остановить все сервисы."""
         logger.info("🛑 Остановка всех сервисов...")
+
+        # Останавливаем AutoReindexService
+        if self._auto_reindex_started:
+            try:
+                from services.vector_search.auto_reindex import stop_auto_reindex
+                await stop_auto_reindex()
+                self._auto_reindex_started = False
+                logger.info("🔄 AutoReindexService остановлен")
+            except Exception as e:
+                logger.warning(f"⚠️ Ошибка остановки AutoReindexService: {e}")
 
         # Останавливаем watchdog
         if self._watchdog_task and not self._watchdog_task.done():

@@ -128,6 +128,16 @@ llm_request_duration = Histogram(
     buckets=(0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0),
 )
 
+llm_cache_hits = Counter(
+    'llm_cache_hits_total',
+    'Total number of LLM cache hits',
+)
+
+llm_cache_misses = Counter(
+    'llm_cache_misses_total',
+    'Total number of LLM cache misses',
+)
+
 
 # =============================================================================
 # Декораторы для автоматического сбора метрик

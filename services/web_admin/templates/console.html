@@ -79,6 +79,8 @@
                     <button onclick="controlService('bot', 'restart')" class="control-btn px-3 py-1.5 bg-blue-500 text-white rounded-lg hover:bg-blue-600 text-sm font-medium"><i class="fas fa-redo mr-1"></i>Бот</button>
                     <button onclick="controlService('listener', 'restart')" class="control-btn px-3 py-1.5 bg-purple-500 text-white rounded-lg hover:bg-purple-600 text-sm font-medium"><i class="fas fa-redo mr-1"></i>Лисенер</button>
                     <button onclick="controlService('scheduler', 'restart')" class="control-btn px-3 py-1.5 bg-orange-500 text-white rounded-lg hover:bg-orange-600 text-sm font-medium"><i class="fas fa-redo mr-1"></i>Шедулер</button>
+                    <button onclick="runReindex()" id="reindex-btn" class="control-btn px-3 py-1.5 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 text-sm font-medium" title="Полная переиндексация векторного поиска"><i class="fas fa-sync-alt mr-1"></i>Переиндексация</button>
+                    <button onclick="clearVectors()" id="clear-vectors-btn" class="control-btn px-3 py-1.5 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium" title="Очистить все коллекции ChromaDB"><i class="fas fa-database mr-1"></i>Очистить векторы</button>
                     <button onclick="clearTerminal()" class="control-btn px-3 py-1.5 bg-gray-500 text-white rounded-lg hover:bg-gray-600 text-sm font-medium ml-auto"><i class="fas fa-trash mr-1"></i>Очистить</button>
                 </div>
                 <div id="terminal-container" class="flex-1 bg-terminal-bg rounded-lg overflow-hidden border border-gray-700 min-h-0"></div>
@@ -198,6 +200,52 @@
     async function startAllServices() { terminal.writeln('\x1b[1;33m\u{1F680} Запуск всех сервисов...\x1b[0m'); for (const s of ['bot', 'listener', 'scheduler']) await controlService(s, 'start'); terminal.writeln('\x1b[32m✅ Все сервисы запущены\x1b[0m'); updateServiceStatus(); }
     async function stopAllServices() { terminal.writeln('\x1b[1;31m\u{1F6D1} Остановка всех сервисов...\x1b[0m'); for (const s of ['scheduler', 'listener', 'bot']) await controlService(s, 'stop'); terminal.writeln('\x1b[31m✅ Все сервисы остановлены\x1b[0m'); updateServiceStatus(); }
     function clearTerminal() { terminal.clear(); terminal.writeln('\x1b[32mТерминал очищен\x1b[0m'); }
+
+    async function runReindex() {
+        const btn = document.getElementById('reindex-btn');
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Идет...';
+        terminal.writeln('\x1b[1;35m🔄 Запуск полной переиндексации векторного поиска...\x1b[0m');
+        try {
+            const response = await fetch('/console/api/reindex', { method: 'POST' });
+            const result = await response.json();
+            if (result.success) {
+                terminal.writeln(`\x1b[32m✅ Успешно: ${result.success_count}\x1b[0m`);
+                terminal.writeln(`\x1b[31m❌ Ошибки: ${result.error_count}\x1b[0m`);
+                terminal.writeln(`\x1b[33m📊 Всего: ${result.total}\x1b[0m`);
+                terminal.writeln(`\x1b[36m⏱️ Время: ${result.duration_seconds}с\x1b[0m`);
+                if (result.collections) {
+                    terminal.writeln(`\x1b[34m📦 Коллекции: events=${result.collections.events || 0}, news=${result.collections.news || 0}, posts=${result.collections.posts || 0}\x1b[0m`);
+                }
+            } else {
+                terminal.writeln(`\x1b[31m❌ Ошибка: ${result.error}\x1b[0m`);
+            }
+        } catch (error) {
+            terminal.writeln(`\x1b[31m❌ Ошибка: ${error.message}\x1b[0m`);
+        }
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-sync-alt mr-1"></i>Переиндексация';
+    }
+
+    async function clearVectors() {
+        if (!confirm('Очистить все коллекции векторного поиска (events, news, posts)? Это действие необратимо.')) return;
+        const btn = document.getElementById('clear-vectors-btn');
+        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Идет...';
+        terminal.writeln('\x1b[1;31m🗑️ Очистка векторного хранилища...\x1b[0m');
+        try {
+            const response = await fetch('/console/api/clear-vectors', { method: 'POST' });
+            const result = await response.json();
+            if (result.success) {
+                for (const [name, count] of Object.entries(result.collections)) {
+                    terminal.writeln(`\x1b[33m  🗑️ ${name}: ${count} записей\x1b[0m`);
+                }
+                terminal.writeln(`\x1b[32m✅ Итого удалено: ${result.total}\x1b[0m`);
+            } else {
+                terminal.writeln(`\x1b[31m❌ Ошибка: ${result.error}\x1b[0m`);
+            }
+        } catch (error) {
+            terminal.writeln(`\x1b[31m❌ Ошибка: ${error.message}\x1b[0m`);
+        }
+        btn.disabled = false; btn.innerHTML = '<i class="fas fa-database mr-1"></i>Очистить векторы';
+    }
 
     async function executePython() {
         const code = document.getElementById('python-code').value;

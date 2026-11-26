@@ -46,23 +46,12 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
 
         bot_instance = await get_bot_instance_async(wait=True, timeout=10.0)
         bot_username = ''
-        publisher_channel_link = ''
         if bot_instance:
             try:
                 me = await bot_instance.get_me()
                 bot_username = me.username or ''
             except Exception:
                 pass
-
-        # Форматируем текст в едином формате срочной новости
-        from services.telegram.notification import format_urgent_news_html
-        formatted_text = format_urgent_news_html(
-            text=text,
-            urgency=post.urgency if post else 4,
-            category=category,
-            bot_username=bot_username,
-            publisher_channel_link=publisher_channel_link,
-        )
 
         # Получаем активные каналы публикации с matching категорией
         publishers = await self.publishers_repo.get_all(active_only=True)
@@ -72,15 +61,40 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
             if pub.category and pub.category.lower() == category.lower()
         ] if category else publishers
 
+        # Ссылка и название первого matching канала для подписчиков
+        first_publisher_link = ''
+        first_publisher_title = ''
+        if matching_publishers:
+            pub = matching_publishers[0]
+            if hasattr(pub, 'channel_username') and pub.channel_username:
+                first_publisher_link = f't.me/{pub.channel_username}'
+            first_publisher_title = pub.title
+
         published_count = 0
 
         if matching_publishers and bot_instance:
             # Публикуем в каналы через PublisherService
             from services.bot.handlers.publisher import PublisherService
+            from services.telegram.notification import format_urgent_news_html
 
             publisher_service = PublisherService(bot_instance)
             for pub in matching_publishers:
                 try:
+                    # Ссылка на этот конкретный канал
+                    pub_link = ''
+                    if hasattr(pub, 'channel_username') and pub.channel_username:
+                        pub_link = f't.me/{pub.channel_username}'
+
+                    # Форматируем текст со ссылкой на этот канал
+                    formatted_text = format_urgent_news_html(
+                        text=text,
+                        urgency=post.urgency if post else 4,
+                        category=category,
+                        bot_username=bot_username,
+                        publisher_channel_link=pub_link,
+                        publisher_channel_title=pub.title,
+                    )
+
                     published = await publisher_service.publish_to_channel(
                         channel_id=pub.channel_id,
                         text=formatted_text
@@ -119,7 +133,8 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
                 news_id=post_id,
                 urgency=post.urgency if post else 4,
                 bot_username=bot_username,
-                publisher_channel_link=publisher_channel_link,
+                publisher_channel_link=first_publisher_link,
+                publisher_channel_title=first_publisher_title,
             )
 
         logger.info(
@@ -137,6 +152,7 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
         channel_title: str = '',
         bot_username: str = '',
         publisher_channel_link: str = '',
+        publisher_channel_title: str = '',
     ):
         """
         Отправить новость подписчикам.
@@ -146,6 +162,7 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
             channel_title: Название источника
             bot_username: Username бота для ссылки
             publisher_channel_link: Ссылка на канал публикации
+            publisher_channel_title: Название канала для отображения
         """
         try:
             from services.telegram.notification import NotificationService
@@ -161,6 +178,7 @@ class TrustedSourceStrategy(NewsProcessingStrategy):
                 urgency=urgency,
                 bot_username=bot_username,
                 publisher_channel_link=publisher_channel_link,
+                publisher_channel_title=publisher_channel_title,
             )
 
             if sent_count > 0:
